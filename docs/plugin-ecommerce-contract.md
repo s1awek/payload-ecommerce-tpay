@@ -45,6 +45,33 @@ Measured 2026-12-18 by reading the published `dist/endpoints/confirmOrder.js` of
   exists (the notification created it), and stock is never decremented. The other order of events (buyer back
   before the notification) ends in the same 500 by the same check; that one needs a real sandbox payment and was not
   run, because the Tpay sandbox answered the authentication request with a Cloudflare 403 block page that day.
-- Adapters built on the shared core from now on require `>=3.90.0` and settle through the plugin's `finalizeOrder`
-  on the buyer's return. The provider notification path settles with the same compare-and-set as the plugin, so a
-  payment whose buyer never comes back still ends with exactly one order and one stock decrement.
+- The answer is core v2 and Tpay 0.2.0 (branch `core-v2`, not yet published). Adapters built on the core require
+  `>=3.90.0`. On the buyer's return the adapter verifies the payment with the provider and calls the plugin's
+  `finalizeOrder` exactly once (`confirmWithPlugin`); when the transaction is already settled it skips the provider
+  and calls `finalizeOrder` anyway, which returns the canonical order. Every path the plugin does not see (the
+  provider notification, the Tpay BLIK status poll) settles through `settleTransaction`, a mirror of the plugin's
+  `finalizeTransactionOrder`: the same compare-and-set, order, `purchasedAt` and `$inc` per item, and the same
+  wait for the canonical order when the compare-and-set is lost (10 s by default instead of the plugin's 0.5 s,
+  answered `FALSE` past it so the provider redelivers). A payment whose buyer never comes back therefore still ends
+  with exactly one order and one stock decrement, and `tpay.stockClaimedAt` is gone.
+- Tpay 0.2.0 on the same 3.96.0 host (packed workspace build, SQLite at default settings, a local fake of the Tpay
+  REST API through the new `apiBaseUrl` option, no traffic to Tpay; script `repro-020.mts`, run 2026-12-18):
+
+  | sequence | `confirm-order` | orders | stock (before 5) |
+  |---|---|---|---|
+  | notification first (the row above, rerun through 0.2.0's `settleTransaction`) | 200 `{"message":"Order already confirmed","orderID":1,"transactionID":1}` | 1 | 4 |
+  | notification first, over HTTP | 200 `Order already confirmed` | 1 | 4 |
+  | buyer first, then notification (`TRUE`), then the buyer again | 200 `Order confirmed successfully`, then 200 `Order already confirmed` | 1 | 4 |
+  | notification arrives while `confirm-order` waits for the Tpay API | 200 `Order confirmed successfully` (notification `TRUE`) | 1 | 4 |
+  | BLIK status poll first (`paid`, twice), then buyer, then notification | 200 `Order already confirmed` | 1 | 4 |
+  | Tpay reports 1.00 instead of 12.34 (and the notification carries `tr_paid=1.00`) | 500 `Error confirming order.` | 0 | 5 |
+
+  A new payment for a cart settled this way is refused at `initiate` (log: `Cart <id> was already paid for`; HTTP 500 `Error initiating payment.`, no request to the Tpay API).
+- With `transactionOptions` set on `@payloadcms/db-sqlite` (SQLite transactions on; off by default) every sequential
+  row above came out the same, but the overlapping one failed: the plugin's `confirm-order` begins an immediate
+  write transaction before it calls the adapter and holds it across the adapter's request to the provider, so the
+  notification got `SQLITE_BUSY` at `BEGIN` (answered `FALSE`) and the plugin's own `COMMIT` got `SQLITE_BUSY` as
+  well (500 to the buyer). Nothing was half written (no order, stock 5, transaction `pending`); the next write from
+  a second process on the same file also got `SQLITE_BUSY`, and why the lock outlived the failed request was not
+  established. On SQLite the packages document leaving transactions off; this is the plugin's transaction scope,
+  not something an adapter can change.
