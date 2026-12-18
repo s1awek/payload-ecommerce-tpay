@@ -1,6 +1,17 @@
-# pnpm 12 does not warn about skipped build scripts - it aborts the install with
-# ERR_PNPM_IGNORED_BUILDS. The `pnpm` field in package.json is ignored in this
-# version, and the key is called `allowBuilds` and is a MAP (not the
-# `onlyBuiltDependencies` list that most older guides suggest).
+# Workspace packages: one published package per payment provider, plus the
+# shared core they are built on. `packages/*/dev` hosts are separate pnpm
+# projects with their own workspace file, so the glob stays one level deep.
+packages:
+  - 'packages/*'
+
+# pnpm 12 does not read the "pnpm" field from package.json and says so plainly
+# in the warning. Configuration for build script approvals goes here instead.
+#
+# Why an explicit list rather than turning the check off entirely: esbuild
+# fetches a platform binary in postinstall and does not work without this. The
+# rest of the packages have no reason to run anything at install time.
+#
+# NOTE: do not list packages that are not in the tree here - `pnpm
+# approve-builds` then aborts with the full ERR_PNPM_APPROVE_BUILDS_UNKNOWN_PACKAGES error.
 allowBuilds:
   esbuild: true

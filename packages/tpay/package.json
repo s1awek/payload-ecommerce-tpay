@@ -1,0 +1,70 @@
+{
+  "name": "@wellmade-online/payload-ecommerce-tpay",
+  "version": "0.1.0",
+  "description": "Tpay payment adapter for @payloadcms/plugin-ecommerce: BLIK, bank transfers and cards for Polish shops built on Payload CMS 3.",
+  "keywords": [
+    "payload",
+    "payloadcms",
+    "payload-plugin",
+    "ecommerce",
+    "tpay",
+    "payments",
+    "blik",
+    "poland"
+  ],
+  "homepage": "https://github.com/s1awek/payload-ecommerce-tpay#readme",
+  "bugs": {
+    "url": "https://github.com/s1awek/payload-ecommerce-tpay/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/s1awek/payload-ecommerce-tpay.git"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Wellmade",
+    "url": "https://wellmade.online/en"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.pl.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test test/*.test.js",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "peerDependencies": {
+    "@payloadcms/plugin-ecommerce": ">=3.83.0 <4.0.0",
+    "payload": ">=3.83.0 <4.0.0"
+  },
+  "devDependencies": {
+    "@payloadcms/plugin-ecommerce": "^3.88.0",
+    "@types/node": "^26.4.1",
+    "payload": "^3.88.0",
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
