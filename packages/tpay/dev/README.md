@@ -86,14 +86,14 @@ true, but `sanitizePluginConfig` supplies defaults for `customers`, `addresses`,
 `inventory`, `carts`, `orders`, `transactions` and `payments` and does not touch `products`.
 Omitting the field does not quietly disable products: it aborts Payload's initialisation with
 `InvalidFieldRelationship: ... has invalid relationship 'products'`, because carts still hold
-a relationship to the missing collection. Measured against 3.88.0, so `products: true` is
-passed explicitly in `payload.config.ts`.
+a relationship to the missing collection. Measured against 3.88.0 (the code is unchanged in
+3.96.0), so `products: true` is passed explicitly in `payload.config.ts`.
 
 **Configure the payer return URLs or the browser path never runs.** The adapter only sends
 `payerUrls` to Tpay when you set `payerSuccessUrl` or `payerErrorUrl`. Leave them out and Tpay
 returns the payer wherever the merchant panel points, which is outside your shop, so
-`confirm-order` is never called. That endpoint is where the plugin decrements stock, so a shop
-missing these two settings takes payments and never adjusts inventory.
+`confirm-order` is never called. Since adapter 0.2.0 the notification still settles the order and
+takes stock, so nothing is lost but the buyer's way back to your confirmation page.
 
 ## The BLIK level 0 run
 
@@ -140,12 +140,14 @@ node --import tsx shop.mts          # then open http://127.0.0.1:8099/
 
 Everything the page does beyond forwarding `/api/*` is shop logic, and deliberately the logic the
 package README says a shop must write itself: it remembers the transaction id across the redirect,
-calls `confirm-order` at most once per transaction (a reload of the return page is refused, because
-the plugin decrements stock on every call), and after a BLIK payment decrements stock once itself
-(`/shop/decrement-stock`), since the BLIK path never reaches the plugin's decrement. The right hand
-panel shows what happened in the database after each step, read through the local API; that read
-(`POST /shop/state`) and the stock decrement both require the cart `secret`, and answer an unknown
-transaction and a wrong secret identically, so a browser cannot enumerate other people's payments.
+calls `confirm-order` at most once per transaction (a reload of the return page skips the call; a
+second call would only answer `Order already confirmed`), and leaves stock alone: every path that
+closes a payment settles it the way the plugin does and takes stock exactly once. Up to adapter
+0.1.0 the shop took stock itself after a BLIK payment, through a `/shop/decrement-stock` route that
+is gone now. The right hand panel shows what happened in the database after each step, read
+through the local API; that read (`POST /shop/state`) requires the cart `secret`, and answers an
+unknown transaction and a wrong secret identically, so a browser cannot enumerate other people's
+payments.
 Prices and quantities are taken from the server, never from the page. The process log records a
 notification's `tr_id`, status and whether it was signed, never the body: the body carries the md5
 that the security code can be brute forced from.

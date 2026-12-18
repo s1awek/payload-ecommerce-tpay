@@ -69,17 +69,20 @@ export async function startPayment(args: {
  * Step 2. Called on the return page (`payerSuccessUrl`).
  *
  * The server-to-server notification may have closed the order already, and that
- * is normal: the response then carries the same order identifier, not a second
- * order. The error "not completed yet" means Tpay has not settled the payment
- * yet - it is then worth retrying in a few seconds instead of showing the
- * customer a failure.
+ * is normal: the response then says "Order already confirmed" and carries the
+ * same order identifier, not a second order.
  *
- * Calling this twice is safe, and the safety is on the server: the adapter hands
- * out the stock decrement trigger at most once per transaction (it claims
- * `tpay.stockClaimedAt` on the transaction document), so a reload of this page,
- * a second tab or a retry cannot take a second unit off the shelf. A guard in
- * the browser - a flag in sessionStorage, a disabled button - is still worth
- * having for the user's sake, but it is not what protects the stock.
+ * Every refusal comes back as the same HTTP 500 "Error confirming order." (the
+ * plugin answers that way, whatever the adapter said), so a failure here does
+ * not tell "not paid yet" from "never will be". Ask `paymentStatus` below: a
+ * `pending` transaction is worth another look in a few seconds, a `succeeded`
+ * one already has its order.
+ *
+ * Calling this twice is safe, and the safety is on the server: the order is
+ * settled once per transaction whichever path gets there first, so a reload of
+ * this page, a second tab or a retry cannot take a second unit off the shelf.
+ * A guard in the browser - a flag in sessionStorage, a disabled button - is
+ * still worth having for the user's sake, but it is not what protects the stock.
  */
 export async function confirmPayment(args: {
   cartID: string
@@ -116,6 +119,36 @@ export async function confirmPayment(args: {
 
   sessionStorage.removeItem('tpay:transactionID')
   sessionStorage.removeItem('tpay:cartSecret')
+
+  return data
+}
+
+/**
+ * Where a payment stands, read from the shop's database: `pending`,
+ * `processing`, `succeeded` (then with `orderID`), `failed`, `expired`,
+ * `cancelled` or `refunded`. It never asks Tpay and never settles anything, so
+ * it is safe to poll.
+ */
+export async function paymentStatus(args: {
+  secret?: string
+  serverUrl: string
+  transactionID: string
+}): Promise<{ orderID?: number | string; status: string; transactionID: number | string }> {
+  const response = await fetch(`${args.serverUrl}/api/payments/tpay/status`, {
+    body: JSON.stringify({
+      ...(args.secret ? { secret: args.secret } : {}),
+      transactionID: args.transactionID,
+    }),
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+  })
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    throw new Error(data?.message || `Payment status could not be read: HTTP ${response.status}`)
+  }
 
   return data
 }

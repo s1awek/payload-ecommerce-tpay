@@ -12,11 +12,13 @@ Napisany pod oficjalny kontrakt `PaymentAdapter` z wtyczki, więc wpina się dok
 
 ## Wymagania
 
-- Payload CMS 3.83 lub nowszy z `@payloadcms/plugin-ecommerce`
+- Payload CMS i `@payloadcms/plugin-ecommerce` 3.90 lub nowsze (dla 3.83 do 3.89 wersja 0.1.0 tego pakietu)
 - Node 20.9 lub nowszy
 - Konto sprzedawcy w Tpay (sandbox: [register.sandbox.tpay.com](https://register.sandbox.tpay.com/))
 
-Pakiet powstał i był sprawdzany na Payloadzie i `@payloadcms/plugin-ecommerce` 3.88.0. Wtyczka przypina `payload` do dokładnej wersji we własnych zależnościach peer, więc obie idą razem; ten pakiet przyjmuje linię 3.x i nie deklaruje zgodności z 4.x.
+Pakiet jest sprawdzany na Payloadzie i `@payloadcms/plugin-ecommerce` 3.96.0. Wtyczka przypina `payload` do dokładnej wersji we własnych zależnościach peer, więc obie idą razem; ten pakiet przyjmuje linię 3.x od 3.90.0 i nie deklaruje zgodności z 4.x.
+
+**Dlaczego 3.90.** W 3.90.0 wtyczka przejęła domykanie zamówienia: jej `confirm-order` podaje adapterowi funkcję `finalizeOrder` i odpowiada błędem HTTP 500, jeśli adapter nie wywoła jej dokładnie raz. Wersja 0.1.0 tego pakietu powstała wcześniej, więc na 3.90 i nowszych każdy powrót kupującego kończy się błędem, a stan magazynowy zostaje nietknięty. 0.2.0 trzyma się nowego kontraktu; co zmienia aktualizacja, opisuje [CHANGELOG](./CHANGELOG.md).
 
 ## Instalacja
 
@@ -92,18 +94,29 @@ Każda opcja jest opcjonalna; dane dostępowe schodzą do zmiennych środowiskow
 | `verifyJws` | `boolean` | `true` | Sprawdza nagłówek `X-JWS-Signature` obejmujący całe ciało powiadomienia. `false` wyłącza warstwę świadomie. |
 | `jwsRootCertificate` | `string` (PEM) | brak | Certyfikat główny Tpay, żeby sprawdzać też łańcuch, nie sam podpis. |
 | `timeoutMs` | `number` | `15000` | Sufit na jedno wywołanie API Tpay. `0` wyłącza. |
-| `cartsSlug` | `string` | `'carts'` | Slug kolekcji koszyków. Ustaw, jeśli zmieniłeś jej nazwę - wtyczka podaje własny slug do `confirmOrder`, ale nie do `initiatePayment`. |
+| `cartsSlug` | `string` | `'carts'` | Slug kolekcji koszyków. Ustaw, jeśli zmieniłeś jej nazwę - wtyczka podaje własny slug do `confirmOrder`, ale nie do `initiatePayment` ani do własnych punktów adaptera. |
+| `ordersSlug`, `productsSlug`, `transactionsSlug`, `variantsSlug` | `string` | `'orders'`, `'products'`, `'transactions'`, `'variants'` | Slugi pozostałych kolekcji, do których pisze domknięcie płatności. Ustaw je z tego samego powodu, jeśli zmieniłeś którąś nazwę. |
+| `settlementWaitTimeoutMs` | `number` | `10000` | Jak długo powiadomienie albo odpytanie o status BLIK czeka na domknięcie, które zaczęła już druga droga. Po tym czasie powiadomienie odpowiada `FALSE` i Tpay wyśle je ponownie. |
+| `apiBaseUrl` | `string` | API Tpay dla wybranego środowiska | Podmienia adres REST API. Służy do testów na lokalnej atrapie API; to, co odpowiada pod tym adresem, decyduje, czy płatność uchodzi za dokonaną, więc nie wskazuj nim niczego, czego sam nie uruchamiasz. |
 | `lang` | `string` | `'pl'` | Język strony płatności Tpay. |
 | `label` | `string` | `'Tpay'` | Czytelna nazwa metody płatności. |
 | `groupOverrides` | `object` | brak | Nadpisania grupy pól, którą adapter dokłada do `transactions`. |
 
-**`payerSuccessUrl` i `payerErrorUrl` ustaw świadomie.** Adapter wysyła do Tpay adresy powrotu tylko wtedy, gdy je podasz. Bez nich Tpay odeśle płatnika tam, gdzie wskazuje panel sprzedawcy, czyli poza Twój sklep, więc `confirm-order` nigdy nie zostanie wywołane - a to w tym punkcie wtyczka zdejmuje stan magazynowy. Sklep bez tych dwóch ustawień przyjmuje płatności i nie rusza magazynu.
+**`payerSuccessUrl` i `payerErrorUrl` ustaw świadomie.** Adapter wysyła do Tpay adresy powrotu tylko wtedy, gdy je podasz. Bez nich Tpay odeśle płatnika tam, gdzie wskazuje panel sprzedawcy, czyli poza Twój sklep, więc `confirm-order` nigdy nie zostanie wywołane. Zamówienie i tak domknie powiadomienie, razem ze zdjęciem stanu, więc po stronie sklepu nic nie przepada, ale kupujący nie zobaczy Twojej strony potwierdzenia.
 
 ### Zmiana schematu
 
-Adapter dokłada do kolekcji `transactions` grupę pól `tpay`: `transactionId`, `title`, `paymentUrl`, `shippingAddress` i `stockClaimedAt`. Dodanie adaptera zmienia więc schemat bazy - po instalacji uruchom swój zwykły krok migracji Payloada (`payload migrate:create`, potem `payload migrate`, albo push na dev).
+Adapter dokłada do kolekcji `transactions` grupę pól `tpay`: `transactionId`, `title`, `paymentUrl` i `shippingAddress`. Dodanie adaptera zmienia więc schemat bazy - po instalacji uruchom swój zwykły krok migracji Payloada (`payload migrate:create`, potem `payload migrate`, albo push na dev).
 
-Warto znać `tpay.stockClaimedAt`: to nim adapter wydaje wyzwalacz zdjęcia stanu magazynowego najwyżej raz na transakcję. Po tym polu szuka się też rozjazdów w magazynie, bo transakcja zakończona sukcesem, która ma zamówienie, a nie ma `stockClaimedAt`, to taka, której stanu nikt nie zdjął. Patrz sekcja o ograniczeniach.
+**Aktualizacja z 0.1.0:** pola `tpay.stockClaimedAt` nie ma już w schemacie. Zanim migracja usunie jego kolumnę, odczytaj je raz: w 0.1.0 transakcja `succeeded` z zamówieniem i bez `stockClaimedAt` to taka, której stanu nikt nie zdjął, i nic innego tego nie zapisuje.
+
+### Transakcje bazy danych
+
+Domknięcie płatności to pięć zapisów: zajęcie transakcji, utworzenie zamówienia, oznaczenie koszyka jako kupionego, zdjęcie stanu i zamknięcie transakcji. To, że dzieje się raz, nie zależy od transakcji bazy wokół nich: zajęcie jest jednym zapisem warunkowym (`pending` na `processing`, tylko jeśli nikt nie zajął jej wcześniej), tym samym, którego używa wtyczka, więc druga droga, która zdąży w międzyczasie, czeka na zamówienie pierwszej zamiast pisać własne.
+
+Transakcja bazy dokłada „wszystko albo nic". Bez niej awaria w połowie (np. produkt usunięty między kasą a zapłatą) zostawia transakcję w stanie `processing`, której żadna droga już nie domknie; własne domknięcie wtyczki zachowuje się tak samo, a taką transakcję musi dokończyć człowiek. Adapter otwiera transakcję zawsze, gdy adapter bazy ją oferuje.
+
+**Na SQLite zostaw transakcje wyłączone, czyli domyślnie.** `@payloadcms/db-sqlite` nie otwiera żadnej, dopóki nie ustawisz `transactionOptions`. Zmierzone z tym ustawieniem na wtyczce 3.96.0: `confirm-order` wtyczki zaczyna natychmiastową transakcję zapisu, zanim wywoła adapter, i trzyma ją, gdy adapter pyta Tpay o płatność. Powiadomienie, które trafiło w to okno, dostało `SQLITE_BUSY` (i odpowiedź `FALSE`, więc Tpay by je powtórzył), a potem `SQLITE_BUSY` dostał także commit samej wtyczki i kupujący zobaczył błąd 500. Nic nie zapisało się w połowie - bez zamówienia, stan nietknięty, transakcja dalej `pending` - ale każde nałożenie się obu dróg kończy się błędem. Przebiegi po kolei, czyli zwykły przypadek, przeszły w obu ustawieniach.
 
 ### Zmienne środowiskowe
 
@@ -134,12 +147,14 @@ Pełny publiczny adres tego punktu ustaw jako adres powiadomień: albo per trans
 
 1. Front sklepu woła `POST /api/payments/tpay/initiate`. Adapter zapisuje transakcję w stanie `pending`, tworzy odpowiadającą jej transakcję w Tpay i zwraca `paymentUrl`.
 2. Front przekierowuje klienta na `paymentUrl`.
-3. Tpay pobiera płatność i wysyła powiadomienie serwer-serwer na punkt powyżej. Adapter je weryfikuje i tworzy zamówienie.
+3. Tpay pobiera płatność i wysyła powiadomienie serwer-serwer na punkt powyżej. Adapter je weryfikuje i domyka zamówienie: jedno zamówienie, zdjęty stan, koszyk oznaczony jako kupiony.
 4. Klient wraca na `payerSuccessUrl`, a front woła `POST /api/payments/tpay/confirm-order` z `transactionID` zwróconym w kroku 1 **oraz z `cartID`** (a przy koszyku gościa dodatkowo z jego `secret`). Handler wtyczki odrzuca żądanie komunikatem `Cart ID is required.`, zanim w ogóle dojdzie do adaptera, a adapter potem sprawdza ten sam `secret` (albo zalogowanego właściciela) wobec potwierdzanej transakcji, więc wyślij komplet.
 
-Kroki 3 i 4 domykają zamówienie niezależnie od siebie, w dowolnej kolejności, i żaden nie tworzy drugiego. To nie jest szczegół: przy płatności z przekierowaniem nie ma gwarancji, że przeglądarka w ogóle wróci. Klient potrafi zapłacić BLIKiem i zamknąć kartę.
+Kroki 3 i 4 domykają zamówienie niezależnie od siebie, w dowolnej kolejności, i żaden nie tworzy drugiego ani nie zdejmuje stanu drugi raz. To nie jest szczegół: przy płatności z przekierowaniem nie ma gwarancji, że przeglądarka w ogóle wróci. Klient potrafi zapłacić BLIKiem i zamknąć kartę.
 
-Obie ścieżki są przejechane na prawdziwej instancji Payloada z wpiętą wtyczką, na prawdziwym powiadomieniu z piaskownicy podpisanym przez Tpay - patrz [`dev/`](dev/README.md). Dwukrotne potwierdzenie już domkniętej transakcji odpowiada `Order already confirmed` i zostawia dokładnie jedno zamówienie, co jest zmierzone, a nie założone.
+Jeśli kupujący wróci, zanim płatność przejdzie, `confirm-order` odpowie błędem HTTP 500 (wtyczka tak odpowiada na każdą odmowę). `POST /api/payments/tpay/status` z `transactionID` (a przy koszyku gościa z `secret`) powie kasie, na czym stoi płatność, niczego nie domykając: odpowiada `status`, a gdy jest już zamówienie, także `orderID`, wyłącznie z bazy.
+
+Zmierzone na żywej instancji z wtyczką 3.96.0, SQLite w ustawieniach domyślnych i lokalną atrapą API Tpay: najpierw powiadomienie, najpierw kupujący, powiadomienie w trakcie, gdy `confirm-order` pytał Tpay, i najpierw odpytanie BLIK - każdy przebieg skończył się jednym zamówieniem i stanem zdjętym z 5 na 4 raz, a powtórzone `confirm-order` odpowiada `Order already confirmed`. Wersja 0.1.0 przeszła też przez prawdziwe powiadomienie z piaskownicy podpisane przez Tpay, w [`dev/`](dev/README.md).
 
 ## BLIK na stronie sklepu (BLIK 0)
 
@@ -160,7 +175,7 @@ Trzy rzeczy są tu zmierzone na żywej piaskownicy, a nie założone, i każda z
 
 - **Tpay odpowiada `success` na kod, który nie ma prawa być poprawny.** Dosłowny kod `abcdef` wrócił jako `result: success` z płatnością w toku. Odpowiedź na `/blik` znaczy więc „żądanie doszło", nigdy „klient zapłacił". Ten adapter nigdy nie ogłasza na jej podstawie zapłaty.
 - **Odrzucony kod nie zmienia statusu transakcji.** Zostaje `pending`, a jedynym śladem odmowy jest `paymentErrorCode` przy ostatniej pozycji `payments.attempts`. Zmierzone kodem `000000`, który dał błąd `63` przy transakcji nadal opisanej jako `pending`. `/blik-status` czyta tę pozycję i odpowiada `rejected`, dzięki czemu kasa może poprosić o kolejny kod zamiast zostawiać kupującego przy kręcącym się kółku. Płatność zostaje otwarta, a następny kod idzie do tej samej transakcji, bez drugiego zamówienia i bez drugiej transakcji.
-- **Te punkty świadomie omijają `confirm-order` wtyczki.** Tamten handler jest napisany pod kupującego, który wraca raz, nie pod pętlę: zdejmuje stan magazynowy zawsze, gdy odpowiedź adaptera niesie `transactionID`, a BLIK 0 wymaga odpytywania, aż kod zostanie przyjęty albo odrzucony. Rezerwacja opisana w znanych ograniczeniach utrzymałaby to zdjęcie na jednym, ale odpytanie o status w ogóle nie powinno decydować o stanie magazynu. `/blik-status` domyka zamówienie tą samą, idempotentną drogą, którą robi to powiadomienie serwer-serwer. Druga strona tego medalu jest w znanych ograniczeniach: kasa oparta wyłącznie na BLIK-u nigdy nie uruchomi zdejmowania stanu we wtyczce, więc musi zrobić to sama.
+- **Te punkty nie idą przez `confirm-order` wtyczki.** Tamten handler odpowiada na każdą odmowę, także na „jeszcze nie zapłacone", tym samym błędem HTTP 500, którego pętla nie odróżni od awarii. Gdy Tpay zgłasza płatność jako zakończoną, `/blik-status` domyka ją tym samym zapisem warunkowym, którego używa wtyczka, tak jak powiadomienie serwer-serwer: jedno zamówienie i stan zdjęty raz, niezależnie od tego, czy pierwsze dotrze odpytanie, powiadomienie czy `confirm-order`. Kasa nie zdejmuje stanu sama.
 
 Cała ścieżka przechodzi na prawdziwej instancji Payloada z wpiętą wtyczką w [`dev/`](dev/README.md), razem z odmową: dobry kod przestawia płatność na `paid` z jednym zamówieniem, kod odrzucony daje `rejected` i zostawia płatność otwartą, a kolejny kod wysłany do tej samej płatności domyka ją.
 
@@ -197,45 +212,27 @@ decimalStringToMinor('19.99') // 1999
 
 ## Znane ograniczenia
 
-- **Stan magazynowy zdejmuje punkt `confirm-order` z wtyczki i tylko wtedy, gdy kupujący wróci.**
-  Handler wtyczki zdejmuje towar zawsze, gdy odpowiedź adaptera niesie `transactionID`, i sam nie ma
-  żadnego zabezpieczenia przed powtórzeniem: zmierzone na żywej instancji z plugin-ecommerce 3.88.0,
-  dwa identyczne wywołania `confirm-order` dla jednej, już domkniętej transakcji zdjęły stan z 5 na 4,
-  a potem na 3. Adapter wydaje teraz ten wyzwalacz **najwyżej raz na transakcję**. Rezerwacja to
-  warunkowy zapis `tpay.stockClaimedAt` na dokumencie transakcji, więc `transactionID` dostaje
-  wyłącznie to wywołanie, które ją wygrało; odświeżona strona powrotu, druga karta przeglądarki
-  i ręcznie napisany `curl` dostają tę samą odpowiedź bez wyzwalacza, a stan zostaje na miejscu. Nie
-  ma przy tym znaczenia, która droga domknęła zamówienie: pierwsze `confirm-order` kupującego,
-  powtórzone i powiadomienie, które zamknęło zamówienie przed powrotem przeglądarki, przechodzą przez
-  tę samą rezerwację.
-
-- **Druga strona tego jest świadoma: płatność domknięta wyłącznie powiadomieniem nie rusza stanu.**
-  Jeśli klient zapłaci i nigdy nie wróci do sklepu, nic nie wywoła `confirm-order`, więc zdejmowanie
-  stanu we wtyczce się nie wykona. Adapter nie zdejmuje stanu również w torze powiadomień, bo wtedy
-  kupujący, który jednak wrócił, zabrałby drugą sztukę. Domknięcie tego przypadku jest po stronie
-  sklepu, a polem do sprawdzenia jest `tpay.stockClaimedAt`: transakcja `succeeded` z zamówieniem
-  i bez `stockClaimedAt` to taka, której stanu nikt nie skorygował.
-- **Kasa na BLIK-u nie rusza stanu magazynowego w ogóle, dopóki sklep nie zrobi tego sam.** Dwa
-  ograniczenia wyżej mówią o `confirm-order` wywoływanym zbyt często, to jest odwrotne. BLIK 0 nigdy
-  nie odsyła przeglądarki nigdzie, więc kasa zbudowana wyłącznie na `/blik` i `/blik-status` nie
-  wywołuje `confirm-order` i nie dociera do zdejmowania stanu we wtyczce. Zmierzone na żywej
-  instancji: domknięta płatność BLIK-iem utworzyła zamówienie i zostawiła stan na 5. Stan trzeba
-  zdjąć samodzielnie, raz, przy pierwszej odpowiedzi `paid` z `/blik-status`.
-- **Znacznik "stan już skorygowany" zapisuj na zamówieniu, nie w pamięci procesu.** Sklep demo
-  trzyma ten znacznik w zbiorze na poziomie procesu, co wystarcza do demo, ale jest błędem w sklepie:
-  restart go zapomina, a kolejna odpowiedź `paid` zdejmie stan z tej samej transakcji jeszcze raz.
-  Zapisz go na dokumencie zamówienia.
+- **Stan magazynowy może zejść poniżej zera.** Domknięcie zdejmuje stan tak jak wtyczka, zwykłym
+  odjęciem: nic nie odrzuca płatności dlatego, że półka opustoszała między kasą a zapłatą. Dwóch
+  kupujących płacących naraz za ostatnią sztukę dostanie po zamówieniu.
+- **Powiadomienie czeka na drugą drogę i to czekanie ma sufit.** Gdy `confirm-order` kupującego
+  zajął już transakcję, powiadomienie czeka na jego zamówienie najwyżej `settlementWaitTimeoutMs`
+  (10 sekund), potem odpowiada `FALSE` i resztę zostawia ponownej wysyłce z Tpay. Sklep, w którym
+  domknięcie trwa zwykle dłużej, powinien ten czas podnieść.
 - **Chargeback zmienia transakcję, nie zamówienie.** Powiadomienie `CHARGEBACK` ustawia transakcję
   na `refunded`, a zamówienie zostawia w stanie `processing`. Sklep, który obserwuje wyłącznie
   zamówienia, nie zobaczy, że pieniądze wróciły - obserwuj status transakcji albo dodaj hak, który
   go odzwierciedla.
-- **Domknięcie zamówienia nie jest atomowym compare-and-swap.** `payload.update` z warunkiem `where` to wyszukanie, a dopiero potem zapis po dokumencie, więc zostaje wąskie okno, w którym powiadomienie i przeglądarka uznają się jednocześnie za tego, kto domknął zamówienie. Skutkiem jest osierocony dokument zamówienia, nigdy podwójne obciążenie, bo płatność jest jedna. Domknięcie okna oznaczałoby ominięcie haków kolekcji, co jest gorszym wyborem. O zwycięstwie decyduje to, kto pierwszy przypnie zamówienie, a nie status transakcji: transakcja, która już ma zamówienie, dostaje z powrotem to samo, a transakcja bez zamówienia dostaje je na zweryfikowane powiadomienie o zapłacie także wtedy, gdy jej status zdążył się zmienić, bo rozliczona odmowa i późniejsza wpłata nie mogą kosztować kupującego zamówienia.
-- **Sklep demo koryguje stan z koszyka, a zamówienie powstaje z transakcji.** Jego trasa
-  `/shop/decrement-stock` czyta `cart.items`, podczas gdy zamówienie tworzone tutaj bierze się
-  z `transaction.items` - z migawki zrobionej w chwili rozpoczęcia płatności. W demo te dwie listy
-  są takie same, w sklepie mogą się różnić, bo koszyk daje się edytować po `initiate` (druga karta,
-  powolny kupujący). Stan zdejmuj z pozycji transakcji, czyli z tej listy, z której naprawdę powstaje
-  zamówienie.
+- **Zajęcie transakcji omija haki kolekcji.** To jeden zapis warunkowy przez adapter bazy
+  (`db.updateOne` z opcją `atomic`), dokładnie tak jak robi to wtyczka, bo wyszukanie, a potem zapis,
+  zostawia okno, w którym obie drogi tworzą zamówienie. Haki na `transactions` nie widzą przejścia na
+  `processing`; widzą końcowy zapis na `succeeded`. Transakcja, której płatność przeszła po
+  rozliczonej odmowie (`failed`, `expired`, `cancelled`), wraca tą samą drogą na `pending`, zanim
+  zostanie domknięta, więc późna wpłata nie kosztuje kupującego zamówienia.
+- **Zamówienie powstaje z transakcji, nie z koszyka.** Pozycje, kwota, waluta i adres dostawy
+  pochodzą z migawki zrobionej w chwili rozpoczęcia płatności. Koszyk daje się edytować po
+  `initiate` (druga karta, powolny kupujący), więc obie listy mogą się różnić; zamówienie i stan
+  idą za tym, za co zapłacono.
 - **`secret` koszyka gościa wydaje wtyczka raz, przy zakładaniu koszyka.** Nie ma rotacji i adapter
   jej nie dokłada: kto ma kopię, udowodni ten koszyk aż do zakupu - i właśnie dlatego sekret nie może
   wędrować w adresie URL, w linii logu ani w zdarzeniu analitycznym. Trzymaj go tam, gdzie żyje

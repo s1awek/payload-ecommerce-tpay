@@ -15,9 +15,14 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildConfig } from 'payload'
 
-// The adapter is taken from the parent directory, straight from dist. It is
-// plain JS with no runtime imports from payload or from the plugin (measured:
-// grep over dist finds none), so it does not need to be installed as a package.
+// The adapter is taken from the parent directory, straight from dist, so it
+// does not need to be installed as a package. Since 0.2.0 it depends on the
+// shared core package, which imports `initTransaction`, `commitTransaction` and
+// `killTransaction` from payload at run time. Through the workspace link that
+// import resolves to the core package's own dev copy of payload 3.96.0, not to
+// this host's: the functions only act on `req.payload.db`, so the run is the
+// same, but a check of a packed release belongs in a host that installs the
+// tarballs.
 import { PLN, tpayAdapter } from '../dist/index.js'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -55,9 +60,9 @@ export default buildConfig({
         paymentMethods: [
           tpayAdapter({
             // Without these two addresses Tpay sends the payer back wherever the
-            // merchant panel points - that is, outside our shop. The browser path
-            // (`confirm-order`) never fires then, and that is EXACTLY what
-            // decrements stock.
+            // merchant panel points - that is, outside our shop. The notification
+            // still settles the order and takes stock, but the buyer never sees
+            // the shop's confirmation page.
             payerErrorUrl: publicAddress ? `${publicAddress}/error` : undefined,
             payerSuccessUrl: publicAddress ? `${publicAddress}/return` : undefined,
             sandbox: true,
@@ -71,7 +76,7 @@ export default buildConfig({
         ],
       },
       // `products` MUST be given explicitly, even though the type's documentation
-      // says "Defaults to true". In 3.88.0 `sanitizePluginConfig` sets defaults for
+      // says "Defaults to true". In 3.88.0 (and still in 3.96.0) `sanitizePluginConfig` sets defaults for
       // customers, addresses, currencies, inventory, carts, orders, transactions and
       // payments, but for products it only does `if (config.products)`. Omitting the
       // field does not quietly disable products - it aborts Payload's ENTIRE

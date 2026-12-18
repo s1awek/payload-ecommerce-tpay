@@ -5,10 +5,10 @@
   "type": "module",
   "description": "Minimal host: a real Payload instance with the e-commerce plugin and our adapter. Used for runs that cannot be measured against a stub.",
   "dependencies": {
-    "@payloadcms/db-sqlite": "^3.88.0",
-    "@payloadcms/plugin-ecommerce": "^3.88.0",
-    "@payloadcms/richtext-lexical": "^3.88.0",
-    "payload": "^3.88.0"
+    "@payloadcms/db-sqlite": "3.96.0",
+    "@payloadcms/plugin-ecommerce": "3.96.0",
+    "@payloadcms/richtext-lexical": "3.96.0",
+    "payload": "3.96.0"
   },
   "devDependencies": {
     "tsx": "^4.19.0",

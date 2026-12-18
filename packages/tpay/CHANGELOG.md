@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - Unreleased
+
+Requires `payload` and `@payloadcms/plugin-ecommerce` **3.90.0 or later**. A shop on 3.83 to
+3.89 stays on 0.1.0.
+
+### Breaking
+
+- Peer dependencies are now `>=3.90.0 <4.0.0`. Plugin 3.90.0 changed the `confirmOrder`
+  contract: the plugin settles the order itself, and the adapter has to call the
+  `finalizeOrder` callback it is handed exactly once. 0.1.0 predates that callback, so on 3.90
+  and later every buyer return answered HTTP 500 `Error confirming order.` and took no stock
+  (reproduced on a live instance with 3.96.0).
+- The `tpay.stockClaimedAt` field is gone from the `transactions` collection. It existed only to
+  ration the stock trigger of the old contract. Before a migration drops its column, reconcile
+  what it recorded under 0.1.0: a succeeded transaction with an order and no `stockClaimedAt` is one whose stock nobody
+  took.
+- The `finalizeOrder` export and its `FinalizeResult` type are removed. `settleTransaction` and
+  `buildOrderData` replace them; `markTransactionStatus` stays.
+- The provider-independent code now lives in `@wellmade-online/payload-ecommerce-core`, a new
+  dependency of this package.
+
+### Fixed
+
+- The buyer's return through `confirm-order` works on plugin 3.90 and later: the adapter checks
+  the payment with Tpay (status, amount, currency of this very transaction) and hands the plugin
+  the order data through `finalizeOrder`.
+- Stock is taken exactly once on every path that closes a payment: the buyer's return, the
+  server to server notification and the BLIK status poll. In 0.1.0 a payment closed only by the
+  notification, and every BLIK level 0 payment, took no stock at all, and the shop had to do it.
+- The notification and the buyer's return can no longer both create an order. Settlement is the
+  plugin's own compare-and-set on the transaction (`pending` to `processing` in one conditional
+  write), mirrored for the paths that do not go through `confirm-order`.
+
+### Added
+
+- `POST /api/payments/tpay/status`: reads the transaction status and its order from the
+  database, behind the same access gate as the BLIK endpoints. It never asks Tpay and never
+  settles anything.
+- Options `ordersSlug`, `productsSlug`, `transactionsSlug` and `variantsSlug`, for shops that
+  renamed the plugin's collections: the plugin passes no slugs to an adapter's own endpoints.
+- Option `settlementWaitTimeoutMs` (default 10000): how long a notification or a BLIK status
+  poll waits for a settlement already running on the other path.
+- Option `apiBaseUrl`, to point the REST client at a local fake of the Tpay API in tests.
+
+### Changed
+
+- A paid notification that cannot be settled (the other path did not finish within the wait,
+  a write failed) is answered `FALSE` with HTTP 500, so Tpay delivers it again. A notification
+  for a payment that is already settled is answered `TRUE`.
+- A refusal that settled into `failed`, `expired` or `cancelled` and is followed by a payment
+  that did go through (a late transfer, a second BLIK code) still gets its order, as in 0.1.0;
+  the transaction is now first reopened to `pending`, because the plugin's settlement starts
+  only from there. A refunded transaction is never reopened.
+- The demo shop in `dev/` no longer takes stock itself.
+
 ## [0.1.0] - 2026-09-14
 
 First public release.

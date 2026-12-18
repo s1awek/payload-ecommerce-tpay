@@ -246,9 +246,8 @@ function poll() {
     const s = r.body?.status;
     if (s === 'paid') {
       clearInterval(pollTimer);
-      // The BLIK path does not decrement stock (see the package README). The shop does it itself, once.
-      const z = await post('/shop/decrement-stock', { transactionID: payment.transactionID, secret: payment.secret });
-      setStatus('ok', `<b>Paid.</b> Order no. ${escapeHtml(r.body.orderID)} was created.<br><span class="small">Stock: ${z.body?.decremented ? 'decremented by the shop on the first "paid" read' : 'not decremented (' + escapeHtml(z.body?.reason || '?') + ')'}.</span>`);
+      // The adapter settled the payment the way the plugin does: one order, stock taken once.
+      setStatus('ok', `<b>Paid.</b> Order no. ${escapeHtml(r.body.orderID)} was created.<br><span class="small">Stock was taken once, by the adapter's settlement.</span>`);
       finish();
     } else if (s === 'rejected') {
       clearInterval(pollTimer);
@@ -293,9 +292,9 @@ async function payOnTpay() {
   } catch (e) { alert('Could not create the payment: ' + e.message); $('btn-tpay').disabled = false; }
 }
 
-/** Return from the Tpay page. The adapter hands the plugin its stock decrement trigger at most once
- *  per transaction, so a reload cannot take a second unit off the shelf. This guard stays anyway: it
- *  saves a pointless round trip and keeps the demo honest about what a shop should do itself. */
+/** Return from the Tpay page. Settlement takes stock once per transaction whichever path closes it,
+ *  so a reload cannot take a second unit off the shelf. This guard stays anyway: it saves a
+ *  pointless round trip to Tpay. */
 async function handleReturn(route) {
   payment = JSON.parse(sessionStorage.getItem('payment') || 'null');
   show('payment'); $('p-title').textContent = 'Return from the Tpay page';
@@ -303,7 +302,7 @@ async function handleReturn(route) {
   if (route === '/error') { setStatus('error', '<b>Payment failed or was interrupted.</b> Tpay sent us back to the error address.'); finish(); return; }
   const key = 'confirmed:' + payment.transactionID;
   if (sessionStorage.getItem(key)) {
-    setStatus('warn', '<b>Return page reloaded.</b> confirm-order is not called a second time; the adapter would refuse to hand out the stock decrement trigger again anyway. Below is the state from the database.');
+    setStatus('warn', '<b>Return page reloaded.</b> confirm-order is not called a second time; it would answer "Order already confirmed" and take no stock anyway. Below is the state from the database.');
     finish(); return;
   }
   setStatus('waiting', 'Checking the payment status with Tpay<span class="dots"></span>');

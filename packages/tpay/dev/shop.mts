@@ -6,8 +6,10 @@
  * What this file does NOT do: it does not touch the adapter or the plugin.
  * Everything here beyond forwarding requests to `/api/*` is SHOP logic -
  * exactly what the package README tells a shop to write itself (remembering
- * the transaction id, calling `confirm-order` exactly once, decrementing
- * stock after a BLIK payment). That makes this page a working example of the
+ * the transaction id and the cart secret, calling `confirm-order` once on the
+ * return page). Stock is not the shop's business any more: since adapter 0.2.0
+ * every path that closes a payment settles it the way the plugin does, and
+ * takes stock exactly once. That makes this page a working example of the
  * integration too.
  *
  * Run it like `server.mts` (same environment variables, same port), but
@@ -199,33 +201,6 @@ const transactionState = async (transactionID: number) => {
   }
 }
 
-// The BLIK path does not go through `confirm-order`, so nothing decrements stock -
-// the README tells the shop to do it itself, once, on the first `paid`. The
-// "already decremented" memory is in process here; a real shop would record it on
-// the order.
-const stockDecrementedFor = new Set<number>()
-
-const decrementStock = async (body: any) => {
-  const transactionID = Number(body.transactionID)
-  if (!transactionID) return { decremented: false, reason: 'no transactionID' }
-  const tx = (await payload.findByID({ collection: 'transactions', depth: 0, id: transactionID })) as any
-  if (!tx.order) return { decremented: false, reason: 'transaction has no order, payment not closed' }
-  const cart = (await payload.findByID({ collection: 'carts', depth: 0, id: tx.cart })) as any
-  if (!cart || cart.secret !== body.secret) return { decremented: false, reason: 'cart secret does not match' }
-  if (stockDecrementedFor.has(transactionID)) return { decremented: false, reason: 'stock for this transaction already decremented' }
-  stockDecrementedFor.add(transactionID)
-  for (const item of cart.items ?? []) {
-    const productId = typeof item.product === 'object' ? item.product.id : item.product
-    const product = (await payload.findByID({ collection: 'products', depth: 0, id: productId })) as any
-    await payload.update({
-      collection: 'products',
-      data: { inventory: Math.max(0, Number(product.inventory ?? 0) - Number(item.quantity ?? 1)) } as any,
-      id: productId,
-    })
-  }
-  return { decremented: true, reason: 'decremented on first paid read' }
-}
-
 const createCart = async (body: any) => {
   const items = Array.isArray(body.items) ? body.items : []
   if (!items.length) throw new Error('empty cart')
@@ -347,7 +322,6 @@ const server = http.createServer(async (nodeReq, nodeRes) => {
       const state = await transactionStateForOwner(await readJson(nodeReq))
       return state ? json(nodeRes, 200, state) : json(nodeRes, 403, { message: 'no access to this transaction' })
     }
-    if (method === 'POST' && url.pathname === '/shop/decrement-stock') return json(nodeRes, 200, await decrementStock(await readJson(nodeReq)))
 
     nodeRes.writeHead(404, { 'Content-Type': 'text/plain' })
     nodeRes.end('not this server')

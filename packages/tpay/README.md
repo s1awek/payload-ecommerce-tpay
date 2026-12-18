@@ -12,11 +12,13 @@ Written for the plugin's official `PaymentAdapter` contract, so it plugs in exac
 
 ## Requirements
 
-- Payload CMS 3.83 or newer with `@payloadcms/plugin-ecommerce`
+- Payload CMS and `@payloadcms/plugin-ecommerce` 3.90 or newer (for 3.83 to 3.89, use version 0.1.0 of this package)
 - Node 20.9 or newer
 - A Tpay merchant account (sandbox account: [register.sandbox.tpay.com](https://register.sandbox.tpay.com/))
 
-Developed and tested against Payload and `@payloadcms/plugin-ecommerce` 3.88.0. The plugin pins `payload` to an exact version in its own peer dependencies, so the two always move together; this package accepts the 3.x line and does not claim compatibility with 4.x.
+Developed and tested against Payload and `@payloadcms/plugin-ecommerce` 3.96.0. The plugin pins `payload` to an exact version in its own peer dependencies, so the two always move together; this package accepts the 3.x line from 3.90.0 and does not claim compatibility with 4.x.
+
+**Why 3.90.** In 3.90.0 the plugin took over settling the order: its `confirm-order` hands the adapter a `finalizeOrder` callback and answers HTTP 500 unless the adapter calls it exactly once. Version 0.1.0 of this package predates that, so on 3.90 and later every buyer return fails and no stock is taken. 0.2.0 follows the new contract; the [CHANGELOG](./CHANGELOG.md) lists what changed for an upgrade.
 
 ## Install
 
@@ -91,18 +93,29 @@ Every option is optional; the credentials fall back to environment variables, an
 | `verifyJws` | `boolean` | `true` | Verifies the `X-JWS-Signature` header over the whole notification body. `false` disables the layer explicitly. |
 | `jwsRootCertificate` | `string` (PEM) | none | Tpay root certificate, so the certificate chain is checked too, not only the signature. |
 | `timeoutMs` | `number` | `15000` | Ceiling on a single request to the Tpay API. `0` turns it off. |
-| `cartsSlug` | `string` | `'carts'` | Slug of the carts collection. Set it if you renamed the collection - the plugin passes its own slug to `confirmOrder` but not to `initiatePayment`. |
+| `cartsSlug` | `string` | `'carts'` | Slug of the carts collection. Set it if you renamed the collection - the plugin passes its own slug to `confirmOrder` but not to `initiatePayment` or to the adapter's own endpoints. |
+| `ordersSlug`, `productsSlug`, `transactionsSlug`, `variantsSlug` | `string` | `'orders'`, `'products'`, `'transactions'`, `'variants'` | Slugs of the other collections settlement writes to. Set them if you renamed any, for the same reason. |
+| `settlementWaitTimeoutMs` | `number` | `10000` | How long a notification or a BLIK status poll waits for a settlement that the other path has already started. Past it the notification answers `FALSE`, and Tpay delivers it again. |
+| `apiBaseUrl` | `string` | the Tpay API of the active environment | Replaces the REST API address. Meant for tests against a local fake of the API; whoever answers at this address decides whether a payment counts as made, so never point it at anything you do not run yourself. |
 | `lang` | `string` | `'pl'` | Language of the Tpay payment page. |
 | `label` | `string` | `'Tpay'` | Readable name of the payment method. |
 | `groupOverrides` | `object` | none | Overrides for the field group the adapter contributes to `transactions`. |
 
-**`payerSuccessUrl` and `payerErrorUrl` are worth setting deliberately.** The adapter sends the return URLs to Tpay only when you provide them. Leave them out and Tpay returns the payer wherever the merchant panel points, which is outside your shop, so `confirm-order` is never called - and that endpoint is where the plugin decrements stock. A shop missing these two settings takes payments and never adjusts inventory.
+**`payerSuccessUrl` and `payerErrorUrl` are worth setting deliberately.** The adapter sends the return URLs to Tpay only when you provide them. Leave them out and Tpay returns the payer wherever the merchant panel points, which is outside your shop, so `confirm-order` is never called. The notification still settles the order and takes the stock, so nothing is lost on your side, but the buyer never sees your confirmation page.
 
 ### Schema change
 
-The adapter contributes a `tpay` field group to the plugin's `transactions` collection: `transactionId`, `title`, `paymentUrl`, `shippingAddress` and `stockClaimedAt`. Adding the adapter therefore changes your database schema - run your usual Payload migration step (`payload migrate:create` then `payload migrate`, or a dev push) after installing it.
+The adapter contributes a `tpay` field group to the plugin's `transactions` collection: `transactionId`, `title`, `paymentUrl` and `shippingAddress`. Adding the adapter therefore changes your database schema - run your usual Payload migration step (`payload migrate:create` then `payload migrate`, or a dev push) after installing it.
 
-`tpay.stockClaimedAt` is the one to know about: it is how the adapter hands the plugin's stock decrement trigger to at most one `confirm-order` call per transaction. It is also the field to query when reconciling inventory, because a succeeded transaction that has an order but no `stockClaimedAt` is one whose stock nobody adjusted. See Known limitations.
+**Upgrading from 0.1.0:** the `tpay.stockClaimedAt` field is no longer part of the schema. Before a migration drops its column, read it once: under 0.1.0 a succeeded transaction with an order and no `stockClaimedAt` is one whose stock nobody took, and nothing else records that.
+
+### Database transactions
+
+Settling a payment is five writes: claim the transaction, create the order, mark the cart as purchased, take the stock, close the transaction. Exactly once does not depend on a database transaction around them: the claim is a single conditional write (`pending` to `processing`, only if nothing claimed it first), the same one the plugin uses, so a second path that arrives in the meantime waits for the first one's order instead of writing its own.
+
+What a database transaction adds is all or nothing. Without one, a failure halfway (a product deleted between checkout and payment, say) leaves the transaction in `processing`, which no path settles again; the plugin's own settlement behaves the same, and such a transaction needs a person to finish it. The adapter opens a transaction whenever the database adapter offers one.
+
+**On SQLite, leave transactions off, which is the default.** `@payloadcms/db-sqlite` opens none unless `transactionOptions` is set. Measured with it set, on plugin 3.96.0: the plugin's `confirm-order` begins an immediate write transaction before it calls the adapter, and holds it while the adapter asks Tpay about the payment. A notification arriving in that window was refused with `SQLITE_BUSY` (and answered `FALSE`, so Tpay would retry it), and the plugin's own commit then failed with `SQLITE_BUSY` too, so the buyer got a 500. Nothing was written half way - no order, stock untouched, the transaction still `pending` - but every overlap between the two paths turns into an error. Sequential runs, the common case, passed both ways.
 
 ### Environment variables
 
@@ -133,12 +146,14 @@ Set that full public URL as the notification address, either per transaction (th
 
 1. The storefront calls `POST /api/payments/tpay/initiate`. The adapter writes a `pending` transaction, creates the matching transaction in Tpay and returns `paymentUrl`.
 2. The storefront redirects the customer to `paymentUrl`.
-3. Tpay charges the customer and sends a server to server notification to the endpoint above. The adapter verifies it and creates the order.
+3. Tpay charges the customer and sends a server to server notification to the endpoint above. The adapter verifies it and settles the order: one order, the stock taken, the cart marked as purchased.
 4. The customer comes back to `payerSuccessUrl`, and the storefront calls `POST /api/payments/tpay/confirm-order` with the `transactionID` returned in step 1 **and the `cartID`** (plus the cart `secret` for a guest cart). The plugin's handler rejects the request with `Cart ID is required.` before the adapter is ever reached, and the adapter then checks that same `secret` (or the logged in owner) against the transaction being confirmed, so send all of them.
 
-Steps 3 and 4 both finish the order, whichever arrives first, and neither creates a second one. That matters because a redirect payment has no guarantee the browser ever comes back: the customer can pay with BLIK and close the tab.
+Steps 3 and 4 both finish the order, whichever arrives first, and neither creates a second one or takes the stock twice. That matters because a redirect payment has no guarantee the browser ever comes back: the customer can pay with BLIK and close the tab.
 
-Both paths are exercised against a real Payload instance with the plugin installed, using a real sandbox notification signed by Tpay, in [`dev/`](dev/README.md). Confirming an already confirmed transaction twice answers `Order already confirmed` and leaves exactly one order, which is measured rather than asserted.
+If the buyer is back before the payment has gone through, `confirm-order` answers HTTP 500 (the plugin answers every refusal that way). `POST /api/payments/tpay/status` with `transactionID` (and `secret` for a guest cart) tells the checkout where things stand without settling anything: it answers `status`, and `orderID` once there is an order, from the database only.
+
+Measured on a live instance with plugin 3.96.0 and SQLite at its default settings, against a local fake of the Tpay API: notification first, buyer first, the notification landing while `confirm-order` was asking Tpay, and a BLIK poll first all ended with one order and the stock taken from 5 to 4 once; a repeated `confirm-order` answers `Order already confirmed`. Version 0.1.0 was also run against a real sandbox notification signed by Tpay, in [`dev/`](dev/README.md).
 
 ## BLIK in your own checkout (BLIK level 0)
 
@@ -159,7 +174,7 @@ Three things here are measured against a live sandbox rather than assumed, and e
 
 - **Tpay answers `success` to a code that cannot possibly be valid.** The literal code `abcdef` came back as `result: success` with the payment pending. The response to `/blik` therefore means "your request arrived", never "the customer paid". This adapter never reports a payment on the strength of it.
 - **A rejected code does not change the transaction status.** It stays `pending`, and the only trace of the refusal is `paymentErrorCode` on the last entry of `payments.attempts`. Measured with code `000000`, which produced error `63` while the transaction still read `pending`. `/blik-status` reads that entry and answers `rejected`, so your checkout can ask for another code instead of leaving the buyer watching a spinner forever. The payment stays open and the next code goes to the same transaction, with no second order and no second transaction.
-- **These endpoints deliberately bypass the plugin's `confirm-order`.** That handler is written for a buyer coming back once, not for a loop: it decrements inventory whenever the adapter's answer carries `transactionID`, and BLIK level 0 requires polling until the code is accepted or refused. The claim described under Known limitations would hold the decrement to one, but a status poll has no business deciding stock at all. `/blik-status` finishes the order through the same idempotent path the server to server notification uses. The flip side is in Known limitations: a checkout that only ever uses BLIK never triggers the plugin's decrement, so it has to adjust stock itself.
+- **These endpoints do not go through the plugin's `confirm-order`.** That handler answers every refusal, "not paid yet" included, with the same HTTP 500, which a loop cannot tell apart from a failure. When Tpay reports the payment complete, `/blik-status` settles it with the same compare-and-set the plugin uses, as the server to server notification does: one order and the stock taken once, whichever of the poll, the notification and a `confirm-order` gets there first. The checkout does not adjust stock itself.
 
 The whole path runs against a real Payload instance with the plugin installed in [`dev/`](dev/README.md), including the refusal: a good code moves the payment to `paid` with one order, a refused code answers `rejected` and leaves the payment open, and a second code sent to that same payment completes it.
 
@@ -196,42 +211,27 @@ decimalStringToMinor('19.99') // 1999
 
 ## Known limitations
 
-- **Inventory is decremented by the plugin's `confirm-order` endpoint, and only when the buyer comes
-  back.** The plugin's handler decrements stock whenever the adapter's answer carries a
-  `transactionID`, and it has no idempotency gate of its own: measured against plugin-ecommerce
-  3.88.0 on a live instance, two identical `confirm-order` calls for one already confirmed
-  transaction took stock from 5 to 4 to 3. The adapter now hands that trigger out **at most once per
-  transaction**. The claim is a conditional write of `tpay.stockClaimedAt` on the transaction
-  document, so only the call that wins it gets `transactionID` back; a reloaded return page, a second
-  browser tab or a hand written `curl` all get the same answer with no trigger in it, and stock stays
-  put. Which path closed the order makes no difference: the buyer's first `confirm-order`, a repeated
-  one, and a notification that finished the order before the browser returned all go through the same
-  claim.
-
-- **The flip side of that is deliberate: a payment finished only by the notification adjusts no
-  stock.** If the customer pays and never returns to the shop, nothing calls `confirm-order`, so the
-  plugin's decrement never runs. The adapter does not decrement on the notification path either,
-  because then a buyer who did come back would take a second unit off the shelf. Reconciling that
-  case is on the shop, and `tpay.stockClaimedAt` is the field to look at: a succeeded transaction
-  with an order and no `stockClaimedAt` is one whose stock nobody adjusted.
-- **A BLIK checkout adjusts no stock at all unless you do it.** The two limitations above are about
-  `confirm-order` running too often; this one is the opposite. BLIK level 0 never returns the browser
-  anywhere, so a checkout built on `/blik` and `/blik-status` alone never calls `confirm-order` and
-  therefore never reaches the plugin's decrement. Measured on a live instance: a completed BLIK
-  payment created the order and left stock at 5. Adjust inventory yourself once, when `/blik-status`
-  first answers `paid`.
-- **Record "stock already adjusted" on the order, not in memory.** The demo shop keeps that marker in
-  a process level set, which is fine for a demo and wrong for a shop: a restart forgets it, and the
-  next `paid` answer decrements the same transaction again. Persist it on the order document.
+- **Stock can go below zero.** Settlement takes stock the way the plugin does, with a plain
+  decrement: nothing refuses a payment because the shelf emptied between checkout and payment.
+  Two buyers paying for the last unit at once both get their order.
+- **A notification waits for the other path, and that wait has a ceiling.** When the buyer's
+  `confirm-order` has claimed the transaction, the notification waits up to
+  `settlementWaitTimeoutMs` (10 seconds) for its order, then answers `FALSE` and leaves the rest
+  to Tpay's redelivery. A shop whose settlement routinely takes longer should raise it.
 - **A chargeback changes the transaction, not the order.** A `CHARGEBACK` notification sets the
   transaction to `refunded` and leaves the order in `processing`. A shop that watches orders alone
   will not see that the money went back; watch the transaction status, or add a hook that mirrors it.
-- **Finishing an order is not an atomic compare and swap.** `payload.update` with a `where` clause is a find followed by a per-document write, so there is a narrow window in which the notification and the browser both believe they finished the order. The result is an orphaned order document, never a double charge, since there is only ever one payment. Closing the window would mean bypassing collection hooks, which is the worse trade. The race is decided by whoever attaches an order first, not by the transaction status: a transaction that already has an order gets that same order back, and a transaction with no order gets one on a verified paid notification even when its status has already moved somewhere else, because a settled refusal followed by a late transfer must not cost the buyer their order.
-- **The demo shop adjusts stock from the cart, the order is built from the transaction.** Its
-  `/shop/decrement-stock` route reads `cart.items`, while the order created here comes from
-  `transaction.items` - the snapshot taken when the payment started. The two lists are the same in
-  the demo and can differ in a shop, because a cart stays editable after `initiate` (another tab, a
-  slow buyer). Adjust stock from the transaction's items, the list the order is actually made of.
+- **The claim on a transaction bypasses collection hooks.** It is a single conditional write
+  through the database adapter (`db.updateOne` with the `atomic` option), exactly as the plugin
+  does it, because a find followed by an update leaves the window in which two paths both create an
+  order. Hooks on `transactions` do not see the move to `processing`; they see the final update to
+  `succeeded`. A transaction whose payment came through after a settled refusal (`failed`,
+  `expired`, `cancelled`) is moved back to `pending` the same way before it is settled, so a late
+  transfer does not cost the buyer their order.
+- **The order is built from the transaction, not from the cart.** Items, amount, currency and the
+  shipping address come from the snapshot taken when the payment started. A cart stays editable
+  after `initiate` (another tab, a slow buyer), so the two lists can differ; the order and the stock
+  follow what was paid for.
 - **The guest cart `secret` is issued once, by the plugin, when the cart is created.** There is no
   rotation and this adapter does not add one: anyone holding a copy can prove that cart until it is
   purchased, which is exactly why it must not travel in a URL, a log line or an analytics event.
