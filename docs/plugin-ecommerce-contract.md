@@ -30,8 +30,21 @@ Measured 2026-12-18 by reading the published `dist/endpoints/confirmOrder.js` of
 ## Consequences for the packages in this repository
 
 - An adapter written for the old contract does not call `finalizeOrder`, so on 3.90.0 and later every buyer return
-  ends in a 500. This is what the code says; it has not yet been reproduced on a running shop (to do on the Tpay
-  development host upgraded to 3.96).
+  ends in a 500.
+- Reproduced 2026-12-18 on two running Payload instances (local API plus HTTP, SQLite) that differ only in the plugin
+  version, both with the published `@wellmade-online/payload-ecommerce-tpay` 0.1.0 from npm. Sequence: a transaction
+  created the way 0.1.0 `initiate` creates it; the paid notification closes the order first, through 0.1.0's own
+  exported `finalizeOrder`; then the buyer's return calls `confirm-order` once.
+
+  | plugin | `confirm-order` | orders for the transaction | stock (before 5) |
+  |---|---|---|---|
+  | 3.88.0 | 200 `{"message":"Order already confirmed","orderID":1,"transactionID":2}` | 1 | 4 |
+  | 3.96.0 | 500 `{"message":"Error confirming order."}`, log `Payment adapter did not finalize the order.` | 1 | 5 |
+
+  So on 3.90.0 and later a shop running Tpay 0.1.0 shows the buyer an error after a successful payment, the order
+  exists (the notification created it), and stock is never decremented. The other order of events (buyer back
+  before the notification) ends in the same 500 by the same check; that one needs a real sandbox payment and was not
+  run, because the Tpay sandbox answered the authentication request with a Cloudflare 403 block page that day.
 - Adapters built on the shared core from now on require `>=3.90.0` and settle through the plugin's `finalizeOrder`
   on the buyer's return. The provider notification path settles with the same compare-and-set as the plugin, so a
   payment whose buyer never comes back still ends with exactly one order and one stock decrement.
