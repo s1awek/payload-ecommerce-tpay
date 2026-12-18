@@ -1,0 +1,74 @@
+{
+  "name": "@wellmade-online/payload-ecommerce-mollie",
+  "version": "0.1.0",
+  "description": "Mollie payment adapter for @payloadcms/plugin-ecommerce: cards, BLIK, Przelewy24, iDEAL and the other Mollie methods for shops built on Payload CMS 3.",
+  "keywords": [
+    "payload",
+    "payloadcms",
+    "payload-plugin",
+    "ecommerce",
+    "mollie",
+    "payments",
+    "blik",
+    "przelewy24"
+  ],
+  "homepage": "https://github.com/s1awek/payload-ecommerce-tpay#readme",
+  "bugs": {
+    "url": "https://github.com/s1awek/payload-ecommerce-tpay/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/s1awek/payload-ecommerce-tpay.git",
+    "directory": "packages/mollie"
+  },
+  "license": "MIT",
+  "author": {
+    "name": "Wellmade",
+    "url": "https://wellmade.online/en"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client.d.ts",
+      "default": "./dist/client.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "README.pl.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node -e \"require('node:fs').rmSync('dist', { force: true, recursive: true })\" && tsc",
+    "test": "tsc && node --test test/*.test.js",
+    "prepublishOnly": "pnpm run build && pnpm test"
+  },
+  "dependencies": {
+    "@wellmade-online/payload-ecommerce-core": "workspace:^"
+  },
+  "peerDependencies": {
+    "@payloadcms/plugin-ecommerce": ">=3.90.0 <4.0.0",
+    "payload": ">=3.90.0 <4.0.0"
+  },
+  "devDependencies": {
+    "@payloadcms/plugin-ecommerce": "3.96.0",
+    "@types/node": "^26.4.1",
+    "payload": "3.96.0",
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
