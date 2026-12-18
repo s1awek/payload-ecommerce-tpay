@@ -58,7 +58,10 @@ describe('starting a Mollie payment', () => {
     assert.equal(back.searchParams.get('transactionID'), transaction.id)
     assert.equal(back.searchParams.get('step'), 'done', 'the shop\'s own query survives')
 
-    assert.equal(fake.requests[0].idempotencyKey, idempotencyKeyFor(transaction.id))
+    assert.match(
+      fake.requests[0].idempotencyKey,
+      new RegExp(`^payload-transaction-${transaction.id}-[0-9a-f]{16}$`),
+    )
   })
 
   it('the admin panel shows a pending transaction with the Mollie payment id before the buyer pays', async () => {
@@ -176,16 +179,30 @@ describe('starting a Mollie payment', () => {
       webhookUrl: WEBHOOK,
     }
 
-    const first = await client.createPayment(body, { idempotencyKey: idempotencyKeyFor('t-1') })
-    const again = await client.createPayment(body, { idempotencyKey: idempotencyKeyFor('t-1') })
-    const other = await client.createPayment(body, { idempotencyKey: idempotencyKeyFor('t-2') })
+    const first = await client.createPayment(body, { idempotencyKey: idempotencyKeyFor('t-1', 'aa') })
+    const again = await client.createPayment(body, { idempotencyKey: idempotencyKeyFor('t-1', 'aa') })
+    const other = await client.createPayment(body, { idempotencyKey: idempotencyKeyFor('t-2', 'aa') })
 
     assert.equal(again.id, first.id)
     assert.notEqual(other.id, first.id)
     assert.equal(fake.payments.size, 2)
     await assert.rejects(
-      client.createPayment({ ...body, description: 'changed' }, { idempotencyKey: idempotencyKeyFor('t-1') }),
+      client.createPayment({ ...body, description: 'changed' }, { idempotencyKey: idempotencyKeyFor('t-1', 'aa') }),
       /HTTP 400/,
     )
+  })
+
+  it('the same transaction id in another database on the same key gets its own payment, not a 400', async () => {
+    // Measured against Mollie test mode: a recreated database's transaction 1
+    // collided with the previous database's transaction 1 on a key made of
+    // the id alone, and Mollie refused the payment.
+    const fake = new MollieFake()
+    const first = await run({ fake, payload: new PayloadStub() })
+    const second = await run({ data: { cart: cart({ subtotal: 2999 }) }, fake, payload: new PayloadStub() })
+
+    assert.equal(first.result.transactionID, second.result.transactionID, 'both databases start at the same id')
+    assert.notEqual(first.result.molliePaymentID, second.result.molliePaymentID)
+    const keys = fake.requests.filter((r) => r.method === 'POST').map((r) => r.idempotencyKey)
+    assert.notEqual(keys[0], keys[1])
   })
 })

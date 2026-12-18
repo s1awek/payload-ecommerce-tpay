@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto'
+
 import type { PayloadRequest } from 'payload'
 
 import {
@@ -18,13 +20,22 @@ type AnyDoc = Record<string, any>
 export const MOLLIE_DESCRIPTION_MAX = 255
 
 /**
- * The key Mollie deduplicates a create request by. One per transaction
+ * The key Mollie deduplicates a create request by: one per transaction
  * document, so a retried request (a timeout, a double submit) returns the
  * payment already created for this transaction instead of a second one.
- * Mollie keeps keys for one hour, bound to the API key that used them.
+ *
+ * The transaction id alone is not unique enough. Mollie keeps a key for one
+ * hour per API key, and the same id comes back in another database on the
+ * same key: a staging copy, a second shop, a database recreated in
+ * development. Measured in test mode on 2026-12-18: a fresh database's
+ * transaction 1 reused the key of the previous database's transaction 1, and
+ * Mollie refused the payment with HTTP 400 ("idempotency key that you used
+ * before with different parameters"). A random part generated once per
+ * transaction keeps the key stable for retries of that transaction and
+ * distinct everywhere else.
  */
-export const idempotencyKeyFor = (transactionID: number | string): string =>
-  `payload-transaction-${String(transactionID)}`
+export const idempotencyKeyFor = (transactionID: number | string, nonce: string): string =>
+  `payload-transaction-${String(transactionID)}-${nonce}`
 
 export const initiatePayment =
   (props: MollieAdapterArgs & { client: MollieClient }) =>
@@ -144,7 +155,7 @@ export const initiatePayment =
       }
 
       const payment = await client.createPayment(request, {
-        idempotencyKey: idempotencyKeyFor(transaction.id),
+        idempotencyKey: idempotencyKeyFor(transaction.id, randomBytes(8).toString('hex')),
       })
 
       if (!payment?.id || !payment._links?.checkout?.href) {
