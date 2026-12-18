@@ -4,10 +4,15 @@ import type { TpayPayer } from './client.js'
 
 export type TpayAdapterArgs = {
   /**
-   * Slug of the carts collection, used to read the cart's `purchasedAt` flag
-   * before a payment is started. The plugin passes its own slug to
-   * `confirmOrder` but not to `initiatePayment`, so a shop that renamed the
-   * collection has to name it here. Defaults to `'carts'`.
+   * Overrides the Tpay API address. Wins over `sandbox`. Meant for a proxy or a
+   * local stand-in in tests; a shop does not need it.
+   */
+  apiBaseUrl?: string
+  /**
+   * Slug of the carts collection. The plugin passes its slugs to
+   * `confirmOrder` but not to `initiatePayment` or to the adapter's own
+   * endpoints (notifications, BLIK, status), which settle orders too, so a shop
+   * that renamed a collection has to name it here. Defaults to `'carts'`.
    */
   cartsSlug?: string
   /**
@@ -21,6 +26,22 @@ export type TpayAdapterArgs = {
    * Language of the Tpay payment page ('pl', 'en', ...). Defaults to 'pl'.
    */
   lang?: string
+  /**
+   * How long the notification endpoint and the BLIK status poll wait, in
+   * milliseconds, for a settlement another request has started on the same
+   * transaction (typically the plugin's `confirm-order` for the buyer's
+   * return). When it has not finished by then, the notification is answered
+   * with an error so that Tpay delivers it again. Defaults to 10000.
+   */
+  settlementWaitTimeoutMs?: number
+  /** Slug of the orders collection (see `cartsSlug`). Defaults to `'orders'`. */
+  ordersSlug?: string
+  /** Slug of the products collection, whose stock a settlement takes (see `cartsSlug`). Defaults to `'products'`. */
+  productsSlug?: string
+  /** Slug of the transactions collection (see `cartsSlug`). Defaults to `'transactions'`. */
+  transactionsSlug?: string
+  /** Slug of the variants collection, whose stock a settlement takes (see `cartsSlug`). Defaults to `'variants'`. */
+  variantsSlug?: string
   /**
    * Merchant identifier - the number from the panel. It goes into the
    * notification checksum. Defaults to `process.env.TPAY_MERCHANT_ID`.

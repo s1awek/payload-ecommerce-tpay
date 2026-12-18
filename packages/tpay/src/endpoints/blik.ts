@@ -1,6 +1,13 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 
-import { AdapterError } from '@wellmade-online/payload-ecommerce-core'
+import {
+  AdapterError,
+  buildOrderData,
+  markTransactionStatus,
+  REOPENABLE_STATUSES,
+  reopenForSettlement,
+  settleTransaction,
+} from '@wellmade-online/payload-ecommerce-core'
 
 import {
   assertBlikToken,
@@ -10,15 +17,11 @@ import {
   BlikError,
 } from '../blik.js'
 import type { TpayClient } from '../client.js'
-import { TPAY_STATUS_PAID } from '../confirmOrder.js'
-import { finalizeOrder, markTransactionStatus } from '../finalize.js'
+import { TPAY_FAILED_STATUSES, TPAY_STATUS_PAID } from '../confirmOrder.js'
 import { assertRemoteMatchesTransaction, RemoteMismatchError } from '../remote.js'
 import type { TpayAdapterArgs } from '../types.js'
 
 type AnyDoc = Record<string, any>
-
-/** Tpay statuses after which the payment will no longer go through. */
-const FAILED_STATUSES = new Set(['declined', 'error', 'expired', 'rejected'])
 
 /**
  * Extracts the error code from the last payment attempt.
@@ -44,10 +47,7 @@ const lastAttemptError = (remote: AnyDoc | undefined): null | string => {
 }
 
 type BlikProps = TpayAdapterArgs & {
-  cartsSlug?: string
   client: TpayClient
-  ordersSlug?: string
-  transactionsSlug?: string
 }
 
 const jsonResponse = (body: unknown, status = 200): Response =>
@@ -119,13 +119,13 @@ const loadTransaction = async (args: {
 
 /**
  * Reduces the payment state on Tpay's side to three answers the shop checkout
- * can show the buyer, and closes the order once it is paid.
+ * can show the buyer, and settles the order once it is paid.
  *
- * We close the order with the same `finalizeOrder` the server-to-server
- * notification uses, and NOT with the plugin's `confirm-order` endpoint. The
- * reason is measured: the plugin's handler decrements stock on every call, with
- * no idempotency gate, so polling it in a loop - and polling is unavoidable in
- * BLIK 0 - would take another item off the shelf on every check.
+ * Settlement goes through the same `settleTransaction` as the server-to-server
+ * notification: the plugin's own compare-and-set, so a poll, the notification
+ * and a later `confirm-order` all end at the same single order and take stock
+ * once. Polling is unavoidable in BLIK level 0, and a poll that comes second
+ * only reads the canonical order back.
  */
 const resolveState = async (args: {
   props: BlikProps
@@ -134,10 +134,12 @@ const resolveState = async (args: {
 }): Promise<{ body: AnyDoc; status: number }> => {
   const { props, req, transaction } = args
   const {
-    cartsSlug = 'carts',
+    cartsSlug,
     client,
-    ordersSlug = 'orders',
+    ordersSlug,
+    productsSlug,
     transactionsSlug = 'transactions',
+    variantsSlug,
   } = props
 
   const remoteID = transaction.tpay?.transactionId
@@ -154,19 +156,22 @@ const resolveState = async (args: {
     // has to be paid.
     assertRemoteMatchesTransaction({ remote, transaction })
 
-    const finished = await finalizeOrder({
-      cartsSlug,
-      customerEmail: transaction.customerEmail,
-      ordersSlug,
+    if (REOPENABLE_STATUSES.includes(String(transaction.status)) && !transaction.order) {
+      await reopenForSettlement({ req, transactionID: transaction.id, transactionsSlug })
+    }
+
+    const settled = await settleTransaction({
+      orderData: buildOrderData({ group: 'tpay', transaction }),
       req,
-      transaction,
-      transactionsSlug,
+      slugs: { cartsSlug, ordersSlug, productsSlug, transactionsSlug, variantsSlug },
+      transactionID: transaction.id,
+      ...(props.settlementWaitTimeoutMs === undefined ? {} : { waitTimeoutMs: props.settlementWaitTimeoutMs }),
     })
 
     return {
       body: {
         message: 'Payment confirmed.',
-        orderID: finished.order?.id,
+        orderID: settled.order.id,
         status: 'paid',
         transactionID: transaction.id,
       },
@@ -174,7 +179,7 @@ const resolveState = async (args: {
     }
   }
 
-  if (FAILED_STATUSES.has(remoteStatus)) {
+  if (TPAY_FAILED_STATUSES.has(remoteStatus)) {
     await markTransactionStatus({ req, status: 'failed', transaction, transactionsSlug })
 
     return {

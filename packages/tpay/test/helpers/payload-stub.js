@@ -1,14 +1,24 @@
 /**
  * `payload` stub for tests: in-memory collections, with real semantics for the
- * conditional update (`update` with `where`). This semantics is what resolves
- * the race between a notification and the browser return, so a stub that always
- * lets the update through would not measure anything.
+ * conditional update (`update` with `where`) and for the database adapter's
+ * `db.updateOne` with `where` and `options.atomic` (a compare-and-set) and `$inc`.
+ * The compare-and-set is what resolves the race between a notification and the
+ * buyer's return, so a stub that always lets the update through would not
+ * measure anything. Find and write happen without an `await` in between, so the
+ * stub's compare-and-set is atomic the way a single UPDATE ... WHERE is.
  */
 
 const getPath = (doc, path) =>
   String(path)
     .split('.')
     .reduce((acc, key) => (acc == null ? undefined : acc[key]), doc)
+
+const idOf = (value) => (value && typeof value === 'object' ? value.id : value)
+
+const equalsValue = (value, expected) =>
+  Array.isArray(value)
+    ? value.some((entry) => String(idOf(entry)) === String(expected))
+    : String(idOf(value)) === String(expected)
 
 const matches = (doc, where) => {
   if (!where || typeof where !== 'object') {
@@ -28,7 +38,13 @@ const matches = (doc, where) => {
 
     if (condition && typeof condition === 'object') {
       if ('equals' in condition) {
-        return String(value) === String(condition.equals)
+        return value != null && equalsValue(value, condition.equals)
+      }
+      if ('contains' in condition) {
+        return value != null && equalsValue(value, condition.contains)
+      }
+      if ('in' in condition) {
+        return value != null && condition.in.some((expected) => equalsValue(value, expected))
       }
       if ('exists' in condition) {
         return condition.exists ? value != null : value == null
@@ -49,6 +65,33 @@ export class PayloadStub {
       error: (entry) => this.logs.error.push(entry),
       info: () => {},
       warn: (entry) => this.logs.warn.push(entry),
+    }
+    this.db = {
+      updateOne: async ({ collection, data, id, where }) => {
+        this.calls.push({ collection, data, op: 'db.updateOne' })
+
+        const doc =
+          id !== undefined
+            ? this.collection(collection).get(String(id))
+            : this.docs(collection).find((candidate) => matches(candidate, where))
+
+        if (!doc) {
+          return null
+        }
+
+        const updated = { ...doc }
+
+        for (const [key, value] of Object.entries(data)) {
+          updated[key] =
+            value && typeof value === 'object' && '$inc' in value
+              ? (Number(updated[key]) || 0) + value.$inc
+              : value
+        }
+
+        this.collection(collection).set(String(doc.id), updated)
+
+        return { ...updated }
+      },
     }
   }
 

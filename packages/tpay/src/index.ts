@@ -2,6 +2,8 @@ import type { Field, GroupField } from 'payload'
 
 import type { PaymentAdapter, PaymentAdapterClient } from '@payloadcms/plugin-ecommerce/types'
 
+import { transactionStatusEndpoint } from '@wellmade-online/payload-ecommerce-core'
+
 import { TpayClient } from './client.js'
 import { confirmOrder } from './confirmOrder.js'
 import { blikEndpoint, blikStatusEndpoint } from './endpoints/blik.js'
@@ -19,8 +21,10 @@ const firstDefined = (...values: (string | undefined)[]): string | undefined =>
  *
  * Tpay is a redirect method: the shop creates a transaction, sends the payer to
  * the Tpay page, and the result comes back by two independent routes - a
- * server-to-server notification and the return of the browser. Both paths close
- * the order through the same race-resistant code (`finalizeOrder`).
+ * server-to-server notification and the return of the browser. The return goes
+ * through the plugin's `confirm-order` and its `finalizeOrder`; the notification
+ * (and a BLIK status poll) settles with the same compare-and-set, from the
+ * shared core. Requires @payloadcms/plugin-ecommerce 3.90.0 or later.
  */
 export const tpayAdapter = (props: TpayAdapterArgs = {}): PaymentAdapter => {
   const label = props.label || 'Tpay'
@@ -49,6 +53,7 @@ export const tpayAdapter = (props: TpayAdapterArgs = {}): PaymentAdapter => {
   }
 
   const client = new TpayClient({
+    ...(props.apiBaseUrl ? { baseUrl: props.apiBaseUrl } : {}),
     clientId,
     clientSecret,
     sandbox,
@@ -91,17 +96,6 @@ export const tpayAdapter = (props: TpayAdapterArgs = {}): PaymentAdapter => {
       admin: { readOnly: true },
       label: 'Shipping address snapshot',
     },
-    {
-      name: 'stockClaimedAt',
-      type: 'date',
-      admin: { readOnly: true },
-      // The plugin's `confirm-order` handler decrements inventory whenever the
-      // adapter's answer carries `transactionID`, and it does so on every call.
-      // This field is the adapter's claim on that trigger: the first
-      // confirmation to write it is the only one that gets `transactionID`
-      // back. See `claimStockTrigger` in `src/confirmOrder.ts`.
-      label: 'Stock decrement trigger handed out at',
-    },
   ]
 
   const groupField: GroupField = {
@@ -120,18 +114,23 @@ export const tpayAdapter = (props: TpayAdapterArgs = {}): PaymentAdapter => {
 
   return {
     name: TPAY_PAYMENT_METHOD,
-    // The plugin's `ConfirmOrderReturnType` declares `transactionID` required,
-    // but that key is what makes its handler decrement inventory, so an answer
-    // that must not decrement anything a second time has to omit it.
-    // The handler itself reads the field as `if (paymentResponse.transactionID)`,
-    // so an absent key is a case it already handles. The cast sits here, once,
-    // with the reason next to it.
-    confirmOrder: confirmOrder(resolved) as PaymentAdapter['confirmOrder'],
-    // The BLIK endpoints stand ALONGSIDE the plugin's endpoints, not instead
-    // of them, and deliberately do not go through its `confirm-order`: that one
-    // decrements stock on every call, while BLIK 0 requires polling the state
-    // in a loop.
-    endpoints: [notificationsEndpoint(resolved), blikEndpoint(resolved), blikStatusEndpoint(resolved)],
+    confirmOrder: confirmOrder(resolved),
+    // The BLIK endpoints stand ALONGSIDE the plugin's endpoints. A BLIK status
+    // poll settles with the shared core's compare-and-set rather than through
+    // `confirm-order`, because the plugin answers every error there (including
+    // "not paid yet") with the same 500. `/status` reads the database only.
+    endpoints: [
+      notificationsEndpoint(resolved),
+      blikEndpoint(resolved),
+      blikStatusEndpoint(resolved),
+      transactionStatusEndpoint({
+        ...(props.cartsSlug ? { cartsSlug: props.cartsSlug } : {}),
+        logPrefix: 'Tpay',
+        providerIdField: 'tpay.transactionId',
+        providerIdKey: 'tpayTransactionID',
+        ...(props.transactionsSlug ? { transactionsSlug: props.transactionsSlug } : {}),
+      }),
+    ],
     group: groupField,
     initiatePayment: initiatePayment(resolved),
     label,
@@ -179,7 +178,12 @@ export {
   PLN,
   TPAY_CURRENCY_DECIMALS,
 } from './currencies.js'
-export { finalizeOrder, markTransactionStatus, type FinalizeResult } from './finalize.js'
+export {
+  buildOrderData,
+  markTransactionStatus,
+  settleTransaction,
+  SettlementPendingError,
+} from '@wellmade-online/payload-ecommerce-core'
 export type { TpayAdapterArgs, TpayAdapterClientArgs } from './types.js'
 export {
   allowedX5uHostsFor,

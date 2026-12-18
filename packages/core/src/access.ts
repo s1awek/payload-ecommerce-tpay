@@ -17,6 +17,22 @@ export const idOf = (value: unknown): string | undefined => {
 }
 
 /**
+ * The identifier of a relationship value as it was stored (number or string),
+ * for writing it back. `idOf` stringifies for comparisons; a numeric
+ * identifier written back as a string is not the same value to every database
+ * adapter.
+ */
+export const rawIdOf = (value: unknown): number | string | undefined => {
+  const id = value && typeof value === 'object' ? (value as AnyDoc).id : value
+
+  if (typeof id === 'number' && Number.isFinite(id)) {
+    return id
+  }
+
+  return typeof id === 'string' && id.trim().length > 0 ? id : undefined
+}
+
+/**
  * Decides whether a request is allowed to touch this payment.
  *
  * The transaction identifier alone is NOT enough. It is predictable enough that

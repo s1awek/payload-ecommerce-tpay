@@ -26,7 +26,7 @@ export const flattenCartItems = (items: AnyDoc[]): AnyDoc[] =>
  * Refuses a cart that has already been paid for.
  *
  * `purchasedAt` is written by whoever closed the order (the plugin's own
- * `confirm-order` handler, `finalizeOrder` here), and a cart carrying it has
+ * `confirm-order` settlement, `settleTransaction` here), and a cart carrying it has
  * goods behind it that are already sold. Starting a second payment from the
  * same cart takes money for them twice, and the customer has no way of telling
  * the two checkouts apart.
@@ -34,7 +34,7 @@ export const flattenCartItems = (items: AnyDoc[]): AnyDoc[] =>
  * The flag has to be read from the database rather than trusted to be on the
  * object handed in: the plugin's `initiate-payment` endpoint loads the cart with
  * `select: { id, currency, customerEmail, items, subtotal }` (measured on
- * plugin-ecommerce 3.88.0), so `purchasedAt` is simply not there, and a check
+ * plugin-ecommerce 3.88.0, the same in 3.96.0), so `purchasedAt` is simply not there, and a check
  * against the passed object alone would never fire.
  *
  * A cart that cannot be read at all is not evidence of a second payment, so it

@@ -1,8 +1,15 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 
+import {
+  buildOrderData,
+  markTransactionStatus,
+  REOPENABLE_STATUSES,
+  reopenForSettlement,
+  settleTransaction,
+} from '@wellmade-online/payload-ecommerce-core'
+
 import { decimalStringToMinor } from '../amount.js'
 import { minorUnitDecimals, TPAY_CURRENCY_DECIMALS } from '../currencies.js'
-import { finalizeOrder, markTransactionStatus } from '../finalize.js'
 import type { TpayAdapterArgs } from '../types.js'
 import {
   allowedX5uHostsFor,
@@ -30,18 +37,19 @@ const okResponse = (): Response =>
 const rejectResponse = (status: number): Response =>
   new Response('FALSE', { headers: { 'Content-Type': 'text/plain' }, status })
 
-export const notificationsEndpoint = (
-  props: TpayAdapterArgs & { ordersSlug?: string; transactionsSlug?: string },
-): Endpoint => {
+export const notificationsEndpoint = (props: TpayAdapterArgs): Endpoint => {
   const handler = async (req: PayloadRequest): Promise<Response> => {
     const payload = req.payload
     const {
+      cartsSlug,
       jwsRootCertificate,
       merchantId,
-      ordersSlug = 'orders',
+      ordersSlug,
+      productsSlug,
       sandbox = false,
       securityCode,
       transactionsSlug = 'transactions',
+      variantsSlug,
       // Turned on BY DEFAULT. The md5 checksum covers neither `tr_status` nor
       // `tr_paid`, that is, the fields the decision about money rests on; the
       // JWS signature covers the whole body. Turning it off is meant to be an
@@ -238,18 +246,53 @@ export const notificationsEndpoint = (
       return okResponse()
     }
 
-    const finished = await finalizeOrder({
-      customerEmail: notification.tr_email,
-      ordersSlug,
-      req,
-      transaction,
-      transactionsSlug,
-    })
+    if (transaction.status === 'succeeded' && transaction.order) {
+      // Settled already: by the buyer's return through the plugin, or by an
+      // earlier delivery of this notification.
+      return okResponse()
+    }
 
-    if (!finished.order) {
+    if (transaction.status === 'refunded') {
       payload.logger.error(
-        `Tpay: transaction ${String(transaction.id)} confirmed but no order was created: ${String(finished.reason)}`,
+        `Tpay: paid notification for transaction ${String(transaction.id)}, which is already refunded. Order not created; reconcile by hand.`,
       )
+
+      return okResponse()
+    }
+
+    try {
+      if (REOPENABLE_STATUSES.includes(String(transaction.status)) && !transaction.order) {
+        // A settled refusal followed by a payment that did go through (a late
+        // transfer, a second BLIK code): the payment is authentic and complete,
+        // so the transaction goes back to `pending` and gets its order.
+        await reopenForSettlement({ req, transactionID: transaction.id, transactionsSlug })
+      }
+
+      // The same compare-and-set the plugin's `confirm-order` uses, so this
+      // notification and the buyer's return can arrive in either order, or at
+      // once, and still end with one order and one stock decrement.
+      const settled = await settleTransaction({
+        orderData: buildOrderData({ group: 'tpay', transaction }),
+        req,
+        slugs: { cartsSlug, ordersSlug, productsSlug, transactionsSlug, variantsSlug },
+        transactionID: transaction.id,
+        ...(props.settlementWaitTimeoutMs === undefined ? {} : { waitTimeoutMs: props.settlementWaitTimeoutMs }),
+      })
+
+      payload.logger.info(
+        `Tpay: transaction ${String(transaction.id)} ${settled.settled ? 'settled by the notification' : 'already settled'}, order ${String(settled.order.id)}`,
+      )
+    } catch (error) {
+      // No canonical order behind this paid notification (the other path has
+      // not finished in time, a write failed, the stock could not be taken).
+      // Anything but TRUE makes Tpay deliver it again; acknowledging it now
+      // would leave the payment without an order and without a retry.
+      payload.logger.error({
+        err: error,
+        msg: `Tpay: paid notification for transaction ${String(transaction.id)} could not be settled; answering FALSE so that Tpay retries`,
+      })
+
+      return rejectResponse(500)
     }
 
     return okResponse()

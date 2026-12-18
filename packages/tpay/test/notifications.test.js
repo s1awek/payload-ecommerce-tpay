@@ -10,6 +10,7 @@ const SECURITY_CODE = 'test-code'
 
 const seed = (payload, overrides = {}) => {
   payload.seed('carts', { id: 'carts-1' })
+  payload.seed('products', { id: 'products-1', inventory: 5 })
 
   return payload.seed('transactions', {
     id: 'transactions-1',

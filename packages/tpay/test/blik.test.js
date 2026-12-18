@@ -9,6 +9,7 @@ const SECRET = 'cart-secret-abc'
 
 const seed = (payload, overrides = {}) => {
   payload.seed('carts', { id: 'carts-1', secret: SECRET })
+  payload.seed('products', { id: 'products-1', inventory: 5 })
 
   return payload.seed('transactions', {
     id: 'transactions-1',

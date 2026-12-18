@@ -11,13 +11,13 @@ importers:
   packages/core:
     devDependencies:
       '@payloadcms/plugin-ecommerce':
-        specifier: ^3.88.0
+        specifier: 3.96.0
         version: 3.96.0(@types/react@19.3.4)(monaco-editor@0.58.0)(next@16.5.1(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(payload@3.96.0(graphql@16.15.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
       '@types/node':
         specifier: ^26.4.1
         version: 26.6.12
       payload:
-        specifier: ^3.88.0
+        specifier: 3.96.0
         version: 3.96.0(graphql@16.15.0)(typescript@5.9.3)
       typescript:
         specifier: ^5.6.0
@@ -30,13 +30,13 @@ importers:
         version: link:../core
     devDependencies:
       '@payloadcms/plugin-ecommerce':
-        specifier: ^3.88.0
+        specifier: 3.96.0
         version: 3.96.0(@types/react@19.3.4)(monaco-editor@0.58.0)(next@16.5.1(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(payload@3.96.0(graphql@16.15.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
       '@types/node':
         specifier: ^26.4.1
         version: 26.6.12
       payload:
-        specifier: ^3.88.0
+        specifier: 3.96.0
         version: 3.96.0(graphql@16.15.0)(typescript@5.9.3)
       typescript:
         specifier: ^5.6.0

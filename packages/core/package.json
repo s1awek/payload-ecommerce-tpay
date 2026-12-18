@@ -1,7 +1,7 @@
 {
   "name": "@wellmade-online/payload-ecommerce-core",
   "version": "0.1.0",
-  "description": "Shared core of the Wellmade payment adapters for @payloadcms/plugin-ecommerce: exactly-once order finalisation, stock trigger claim, access gate, exact amount and currency handling.",
+  "description": "Shared core of the Wellmade payment adapters for @payloadcms/plugin-ecommerce 3.90+: settlement that mirrors the plugin's own compare-and-set, provider-verified confirmation through the plugin's finalizeOrder, a read-only status endpoint, access gate, exact amount and currency handling.",
   "keywords": [
     "payload",
     "payloadcms",
@@ -39,18 +39,18 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "node -e \"require('node:fs').rmSync('dist', { force: true, recursive: true })\" && tsc",
     "test": "tsc && node --test test/*.test.js",
     "prepublishOnly": "pnpm run build && pnpm test"
   },
   "peerDependencies": {
-    "@payloadcms/plugin-ecommerce": ">=3.83.0 <4.0.0",
-    "payload": ">=3.83.0 <4.0.0"
+    "@payloadcms/plugin-ecommerce": ">=3.90.0 <4.0.0",
+    "payload": ">=3.90.0 <4.0.0"
   },
   "devDependencies": {
-    "@payloadcms/plugin-ecommerce": "^3.88.0",
+    "@payloadcms/plugin-ecommerce": "3.96.0",
     "@types/node": "^26.4.1",
-    "payload": "^3.88.0",
+    "payload": "3.96.0",
     "typescript": "^5.6.0"
   },
   "engines": {
