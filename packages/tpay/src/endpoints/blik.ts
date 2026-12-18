@@ -1,5 +1,7 @@
 import type { Endpoint, PayloadRequest } from 'payload'
 
+import { AdapterError } from '@wellmade-online/payload-ecommerce-core'
+
 import {
   assertBlikToken,
   assertTransactionAccess,
@@ -215,7 +217,7 @@ const resolveState = async (args: {
 }
 
 const errorResponse = (req: PayloadRequest, error: unknown, msg: string): Response => {
-  if (error instanceof BlikError) {
+  if (error instanceof AdapterError) {
     return jsonResponse({ message: error.message }, error.status)
   }
 
