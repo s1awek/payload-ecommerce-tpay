@@ -1,0 +1,92 @@
+# Mollie adapter 0.1.0 against Mollie's test mode: end to end run
+
+Measured 2026-12-18, 17:10 to 17:40 UTC, on branch `mollie`. Every row is a payment created by the
+package through the plugin's own `initiate` endpoint, completed (or not) on Mollie's hosted test
+checkout in headless Chromium, with Mollie's webhook delivered by Mollie itself over a public tunnel.
+
+## Setup
+
+| Part | Version or setting |
+|---|---|
+| Payload, `@payloadcms/plugin-ecommerce`, `@payloadcms/db-sqlite` | 3.96.0, SQLite with transactions off (the default) |
+| Adapter | `@wellmade-online/payload-ecommerce-mollie` 0.1.0 built from this branch, on core v2 |
+| Host | [`packages/mollie/dev`](../packages/mollie/dev/README.md): `server.mts` behind a password gate, Node 22.24.0 |
+| Mollie | Payments API v2, a `test_` key of a real account, hosted checkout in English |
+| Webhook path | Mollie to a `cloudflared` quick tunnel (2026.12.2) to the host; webhook address derived by the adapter from `NEXT_PUBLIC_SERVER_URL` |
+| Browser | Playwright 1.63.0, headless Chromium, no human in the loop |
+| Each payment | a fresh product with stock 5, a guest cart with one unit at 49.00 PLN |
+
+The host can hold one path until the other has been answered (`webhook-first`, `return-first`) or
+release both at once (`together`); without a knob both run as they arrive. "Return" is the buyer's
+browser coming back to `redirectUrl` and the host calling the plugin's `confirm-order` with the
+cart and its secret, as a shop's return page does.
+
+## Payments
+
+| # | Method | Outcome chosen on Mollie's page | Order of arrival | Webhook from Mollie | Buyer's return (`confirm-order`) | Transaction | Orders | Stock before, after | Cart purchased | `status` endpoint |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Card (Mastercard test number) | paid | webhook first (return held until the webhook was answered) | 200 | 200 `Order already confirmed` | `succeeded` | 1 | 5, 4 | yes | `succeeded` with `orderID` |
+| 2 | Card | paid | return first (on its own: the webhook arrived after the return had its answer) | 200 | 200 `Order confirmed successfully` | `succeeded` | 1 | 5, 4 | yes | `succeeded` with `orderID` |
+| 3 | BLIK | paid | as they came (return first) | 200 | 200 `Order confirmed successfully` | `succeeded` | 1 | 5, 4 | yes | `succeeded` with `orderID` |
+| 4 | Przelewy24 | paid | together: webhook started 3 ms before the return | 200 | 200 `Order confirmed successfully` | `succeeded` | 1 | 5, 4 | yes | `succeeded` with `orderID` |
+| 5 | BLIK, fixed method | canceled | return first (webhook held 224 ms) | 200 | 500 `Error confirming order.` (adapter: not completed, Mollie status `canceled`) | `cancelled` | 0 | 5, 5 | no | `cancelled` |
+| 6 | BLIK, fixed method | failed | webhook first (129 ms before the return) | 200 | 500 `Error confirming order.` | `failed` | 0 | 5, 5 | no | `failed` |
+| 7 | BLIK, fixed method | expired | webhook only: Mollie keeps the buyer on its page | 200 | none | `expired` | 0 | 5, 5 | no | `expired` |
+
+Every return address carried the right `transactionID`. Every webhook answered in 103 to 228 ms,
+well inside Mollie's 15 s. Row 7 was run twice (the second time with the finished driver), with
+the same result.
+
+## Calls made by hand against the same host
+
+| Call | Answer | Effect |
+|---|---|---|
+| Webhook `id=nonsense` | 200 | none; Mollie not asked |
+| Webhook `id=tr_doesnotexist1` | 200 | Mollie answered 404 to the adapter; nothing written |
+| Webhook for the paid payment of row 1, three times over the tunnel | 200, 200, 200 | still 1 order, stock 4 |
+| Webhook for the canceled payment of row 5 | 200 | still `cancelled`, no order |
+| Return address opened by hand for a payment nobody paid | 500 `Error confirming order.` twice (adapter: `Payment is not completed yet (Mollie status: open)`) | `pending`, 0 orders, stock 5, cart usable |
+| `confirm-order` with a stranger's own cart and secret, naming row 1's transaction | 500 `Error confirming order.` (adapter: `You are not allowed to access this payment.`) | none |
+| The same with a transaction id that does not exist | 500 `Error confirming order.`, the same body | none |
+| `confirm-order` with row 1's cart and a guessed secret | 404 `Not Found` from the plugin's own cart check, before the adapter | none |
+| `status` with a guessed secret, for row 1 and for a nonexistent id | 403 `You are not allowed to access this payment.` for both | none |
+| Password gate over the tunnel: `/health`, `/dev/seed`, `initiate`, `/return`, `/login` with a wrong password | 200, 401, 401, 401, 401 | none |
+
+## A payment Mollie expired by itself
+
+A card payment abandoned on Mollie's card form (no card submitted) was expired by Mollie 17
+minutes after it was created, and Mollie called the webhook: 200, transaction `expired`, 0 orders,
+stock 5, cart not purchased. The other abandoned payments (BLIK and Przelewy24 selected, or the
+buyer gone back with "Previous page") were not watched until they lapsed.
+
+The API key appears in none of the host's logs (searched for `test_` followed by 20 or more
+characters, 0 hits in all six log files of the run).
+
+## Findings
+
+- **The idempotency key must not be the transaction id alone.** The first payment of a recreated
+  database was refused by Mollie with HTTP 400, "You are using an idempotency key that you used
+  before with different parameters": its transaction 1 reused the key of the previous database's
+  transaction 1 within Mollie's one hour key lifetime. The key now carries a random part generated
+  once per transaction (`payload-transaction-<id>-<16 hex>`), and a unit test pins it. The refused
+  transaction ended `failed`, as designed.
+- **Without a fixed method, unpaid outcomes are not final.** Choosing failed, canceled or expired
+  on the test page of a payment created without `method` sent the browser back to Mollie's method
+  list: no webhook, payment still `open`. With `method: 'blik'` the same choices ended the payment
+  and returned the buyer (rows 5 to 7). "Previous page" on the method list sent the buyer to
+  `redirectUrl` with the payment still `open`.
+- **An expired payment does not return the buyer.** Mollie's page says so ("the customer won't
+  return to your website"); only the webhook reports it (row 7).
+- **Przelewy24 asks for the buyer's e-mail on Mollie's page** before the test page, although the
+  shop already has it. Sending it with the payment might skip that step; not tried.
+- **Quick tunnels can fail to resolve.** The first two `trycloudflare.com` addresses answered
+  NXDOMAIN from Cloudflare's own name servers for more than three minutes; the third resolved
+  within a minute.
+
+## Not covered by this run
+
+- Refunds and chargebacks: covered by unit tests only; Mollie's test mode would need a refund
+  created in the dashboard or through the API.
+- A live key, live mode payments, and the test-key-versus-live-payment check: unit tests only.
+- SQLite with `transactionOptions` set, and other databases.
+- Expiry of abandoned BLIK and Przelewy24 payments (see above).

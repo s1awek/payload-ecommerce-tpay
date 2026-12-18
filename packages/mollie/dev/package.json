@@ -1,0 +1,17 @@
+{
+  "name": "mollie-adapter-dev-host",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Minimal host: a real Payload instance with the e-commerce plugin and the Mollie adapter, for runs against Mollie's test mode that a stub cannot measure.",
+  "dependencies": {
+    "@payloadcms/db-sqlite": "3.96.0",
+    "@payloadcms/plugin-ecommerce": "3.96.0",
+    "@payloadcms/richtext-lexical": "3.96.0",
+    "payload": "3.96.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

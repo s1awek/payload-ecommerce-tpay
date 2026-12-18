@@ -1,0 +1,6 @@
+# A separate pnpm project, not part of the repository workspace (the root glob
+# is one level deep). pnpm 12 reads build script approvals from here, as a map
+# under `allowBuilds`; a blocked build script aborts the install. esbuild
+# fetches a platform binary in postinstall and does not work without this.
+allowBuilds:
+  esbuild: true
