@@ -2,7 +2,17 @@ import type { PayloadRequest } from 'payload'
 
 type AnyDoc = Record<string, any>
 
-/** Flattens cart items into the shape stored on the transaction and the order. */
+/**
+ * Flattens cart items into the shape stored on the transaction and the order.
+ *
+ * The cart row's own `id` is dropped. In the SQL adapters an array row id is the
+ * primary key of the array table (`transactions_items.id`), so a transaction that
+ * reuses the cart's row ids can be written once per cart: the second payment from
+ * the same cart (after a failed, canceled, expired or abandoned first one) failed
+ * with `UNIQUE constraint failed: transactions_items.id` and left an empty pending
+ * transaction behind (acceptance run 21.12.2026, SQLite, plugin 3.90.0-3.97.0).
+ * Payload gives every new row a fresh id.
+ */
 export const flattenCartItems = (items: AnyDoc[]): AnyDoc[] =>
   items.map((item) => {
     const productID = typeof item.product === 'object' ? item.product?.id : item.product
@@ -12,7 +22,7 @@ export const flattenCartItems = (items: AnyDoc[]): AnyDoc[] =>
         : item.variant
       : undefined
 
-    const { product: _product, variant: _variant, ...customProperties } = item
+    const { id: _rowID, product: _product, variant: _variant, ...customProperties } = item
 
     return {
       ...customProperties,

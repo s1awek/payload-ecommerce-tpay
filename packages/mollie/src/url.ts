@@ -70,12 +70,12 @@ export const isUnreachableFromInternet = (value: string): boolean => {
 }
 
 /**
- * Refuses an address that is not an absolute http(s) URL, or one Mollie cannot
- * reach. `setting` names what the shop owner has to change.
+ * Refuses a webhook address that is not an absolute http(s) URL, or one Mollie
+ * cannot reach. `fix` tells the shop owner what to change ("set `webhookUrl` ...").
  */
-export const assertPublicHttpUrl = (value: string | undefined, setting: string): string => {
+export const assertPublicHttpUrl = (value: string | undefined, fix: string): string => {
   if (!value) {
-    throw new AdapterError(`Mollie needs ${setting}.`, 500)
+    throw new AdapterError(`Mollie needs a webhook URL: ${fix}.`, 500)
   }
 
   let url: URL
@@ -83,16 +83,16 @@ export const assertPublicHttpUrl = (value: string | undefined, setting: string):
   try {
     url = new URL(value)
   } catch {
-    throw new AdapterError(`${setting} is not an absolute URL.`, 500)
+    throw new AdapterError(`The Mollie webhook URL is not an absolute URL: ${fix}.`, 500)
   }
 
   if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-    throw new AdapterError(`${setting} must be an http or https URL.`, 500)
+    throw new AdapterError(`The Mollie webhook URL must be an http or https URL: ${fix}.`, 500)
   }
 
   if (isUnreachableFromInternet(value)) {
     throw new AdapterError(
-      `${setting} points at ${url.hostname}, which Mollie cannot reach from the internet. Use the shop's public address, or a tunnel while developing.`,
+      `The Mollie webhook URL points at ${url.hostname}, which Mollie cannot reach from the internet. Use the shop's public address, or a tunnel while developing.`,
       500,
     )
   }

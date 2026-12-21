@@ -17,6 +17,22 @@ import { assertPublicHttpUrl, withTransactionID } from './url.js'
 
 type AnyDoc = Record<string, any>
 
+/**
+ * The webhook address derived from the shop's public address and its API route
+ * (`routes.api` in the Payload config, `/api` when not set). Built per request
+ * because the route lives in the running config, not in the adapter options.
+ */
+export const derivedWebhookUrl = (serverUrl: string | undefined, req: PayloadRequest): string | undefined => {
+  if (!serverUrl) {
+    return undefined
+  }
+
+  const apiRoute = String(req.payload?.config?.routes?.api ?? '/api').replace(/\/+$/, '')
+  const route = apiRoute.startsWith('/') ? apiRoute : `/${apiRoute}`
+
+  return `${serverUrl.replace(/\/+$/, '')}${route}/payments/mollie/webhook`
+}
+
 export const MOLLIE_DESCRIPTION_MAX = 255
 
 /**
@@ -38,7 +54,7 @@ export const idempotencyKeyFor = (transactionID: number | string, nonce: string)
   `payload-transaction-${String(transactionID)}-${nonce}`
 
 export const initiatePayment =
-  (props: MollieAdapterArgs & { client: MollieClient }) =>
+  (props: MollieAdapterArgs & { client: MollieClient; serverUrl?: string }) =>
   async ({
     cartsSlug,
     data,
@@ -58,7 +74,7 @@ export const initiatePayment =
     transactionsSlug: string
   }) => {
     const payload = req.payload
-    const { cancelUrl, client, description, locale, method, redirectUrl, webhookUrl } = props
+    const { cancelUrl, client, description, locale, method, redirectUrl, serverUrl, webhookUrl } = props
     // The plugin hands `cartsSlug` to `confirmOrder` but not here, so the
     // adapter option is what a renamed collection travels through.
     const carts = cartsSlug || props.cartsSlug || 'carts'
@@ -96,8 +112,8 @@ export const initiatePayment =
     }
 
     const webhook = assertPublicHttpUrl(
-      webhookUrl,
-      'a webhook URL: set `webhookUrl` on the adapter or NEXT_PUBLIC_SERVER_URL in the environment',
+      webhookUrl ?? derivedWebhookUrl(serverUrl, req),
+      'set `webhookUrl` on the adapter or NEXT_PUBLIC_SERVER_URL in the environment',
     )
 
     if (!redirectUrl) {

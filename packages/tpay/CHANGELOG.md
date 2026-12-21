@@ -39,6 +39,10 @@ Requires `payload` and `@payloadcms/plugin-ecommerce` **3.90.0 or later**. A sho
 - The notification and the buyer's return can no longer both create an order. Settlement is the
   plugin's own compare-and-set on the transaction (`pending` to `processing` in one conditional
   write), mirrored for the paths that do not go through `confirm-order`.
+- A second payment from the same cart (after a failed, canceled or abandoned first one) works on
+  the SQL database adapters. The transaction copied the cart rows' own `id`s, which are primary
+  keys of the transaction items table, so the second `initiate` failed with a unique constraint
+  error and left an empty `pending` transaction. 0.1.0 copies the items the same way.
 
 ### Added
 

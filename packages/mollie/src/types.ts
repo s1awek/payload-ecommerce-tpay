@@ -77,9 +77,10 @@ export type MollieAdapterArgs = {
   webhookTimeoutMs?: number
   /**
    * Absolute public URL Mollie reports payment changes to. Usually
-   * `https://your-shop.example/api/payments/mollie/webhook`. Built by default
-   * from `process.env.NEXT_PUBLIC_SERVER_URL` or
-   * `process.env.PAYLOAD_PUBLIC_SERVER_URL`. Mollie cannot reach `localhost`
+   * `https://your-shop.example/api/payments/mollie/webhook`. Built by default,
+   * per request, from `process.env.NEXT_PUBLIC_SERVER_URL` (or
+   * `process.env.PAYLOAD_PUBLIC_SERVER_URL`) and the shop's API route
+   * (`routes.api`, `/api` by default). Mollie cannot reach `localhost`
    * or a private address, so the adapter refuses those up front.
    */
   webhookUrl?: string

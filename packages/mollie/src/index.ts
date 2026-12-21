@@ -50,10 +50,12 @@ export const mollieAdapter = (props: MollieAdapterArgs = {}): PaymentAdapter => 
 
   const serverUrl = firstDefined(process.env.NEXT_PUBLIC_SERVER_URL, process.env.PAYLOAD_PUBLIC_SERVER_URL)
 
-  const webhookUrl = firstDefined(
-    props.webhookUrl,
-    serverUrl ? `${serverUrl.replace(/\/+$/, '')}/api/payments/${MOLLIE_PAYMENT_METHOD}/webhook` : undefined,
-  )
+  // Only an explicit `webhookUrl` is fixed here. The derived address needs the
+  // shop's API route (`routes.api`, `/api` by default), known only from the
+  // running Payload config, so `initiate` builds it per request: a shop on
+  // `/backend` got a webhook pointing at `/api/...`, which answered 404, and
+  // Mollie's reports never arrived (acceptance run 21.12.2026).
+  const webhookUrl = props.webhookUrl
 
   const client = new MollieClient({
     apiKey,
@@ -61,11 +63,12 @@ export const mollieAdapter = (props: MollieAdapterArgs = {}): PaymentAdapter => 
     ...(props.timeoutMs === undefined ? {} : { timeoutMs: props.timeoutMs }),
   })
 
-  const resolved: MollieAdapterArgs & { client: MollieClient } = {
+  const resolved: MollieAdapterArgs & { client: MollieClient; serverUrl?: string } = {
     ...props,
     apiKey,
     client,
     ...(webhookUrl ? { webhookUrl } : {}),
+    ...(serverUrl ? { serverUrl } : {}),
   }
 
   const baseFields: Field[] = [

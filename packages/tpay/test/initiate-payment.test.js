@@ -193,9 +193,11 @@ describe('payer data and cart items', () => {
   })
 
   it('flattens items to identifiers, keeping custom fields', () => {
+    // `id` is the cart row id: copying it made a second payment from the same cart
+    // fail on the primary key of transactions_items (SQL adapters), so it is dropped
     const flat = flattenCartItems([
-      { deliveryOption: 'courier', product: { id: 'p1' }, quantity: 2, variant: { id: 'v1' } },
-      { product: 'p2', quantity: 1 },
+      { deliveryOption: 'courier', id: 'row-1', product: { id: 'p1' }, quantity: 2, variant: { id: 'v1' } },
+      { id: 'row-2', product: 'p2', quantity: 1 },
     ])
 
     assert.deepEqual(flat, [
