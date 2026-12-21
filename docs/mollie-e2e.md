@@ -83,6 +83,42 @@ characters, 0 hits in all six log files of the run).
   NXDOMAIN from Cloudflare's own name servers for more than three minutes; the third resolved
   within a minute.
 
+## Independent acceptance run, 21.12.2026
+
+A second, independent run against the frozen acceptance criteria. It used its own test shops installed from
+packed tarballs (Payload 3.90.0, 3.96.0 and 3.97.0, db-sqlite), Mollie's test mode and a fake Mollie API for
+cases test mode cannot produce. Result for commit 6e6b2a9: 26 of 27 criteria passed, one failed.
+
+- **W1, failed: a second payment from the same cart returned 500.** After a failed, canceled, expired or
+  abandoned payment, `initiate` for the same cart failed with `UNIQUE constraint failed: transactions_items.id`
+  and left an orphan `pending` transaction. The cart rows' `id` values were copied into the transaction's
+  `items`, so the second transaction reused them. Fixed in bdc0694 (row `id` dropped when items are
+  flattened, unit test pinned). Rerun on the same kind of shop: the second `initiate` returned 200 both
+  with the first payment still open and after it failed; fake-API suite 92 pass, 0 fail (89 pass, 3 fail
+  before the fix). Tpay 0.1.0, already on npm, copies cart items the same way: a code reading, not a
+  reproduction.
+- **W2, open: a database failure halfway through settling, with database transactions off (the default
+  on SQLite), leaves the transaction in `processing`.** Every webhook retry and the buyer's return then get
+  500; Mollie keeps the money and no order is created. One run, with the failure forced by a SQLite trigger.
+  The README now describes this cost, says a person has to create the order, and suggests watching for
+  transactions stuck in `processing`; automatic recovery is not designed yet.
+- **W3, fixed in bdc0694: the derived webhook address ignored a custom `routes.api`.** A shop with
+  `routes: { api: '/backend' }` sent Mollie `/api/payments/mollie/webhook`, which answered 404. The address is
+  now derived from the shop's API route; rerun: `/backend/payments/mollie/webhook` sent to Mollie, POST 200.
+- **W4, imposed by the plugin: buyer-facing messages are generic.** `confirm-order` answers every refusal with
+  the plugin's `500 Error confirming order.`, and adapter refusals at `initiate` reach the buyer as
+  `500 Error initiating payment.`. "Not paid yet" is only distinguishable through the adapter's `/status`
+  endpoint (403 for unknown or foreign ids). README corrected in bdc0694 (it claimed 403 from
+  `confirm-order`).
+- **W5, fixed in bdc0694: README said "Previous page" always leaves the payment `open`.** In one run Mollie
+  marked it `canceled`. The README now says "usually".
+- **W6, release order:** the core package is not on npm yet, and the Mollie package depends on it, so core
+  must be published first.
+- **W7, fixed in bdc0694:** the refusal for a localhost or private-IP webhook address read as two glued
+  messages; each refusal is now one sentence (unit tests pinned).
+
+Not covered by the acceptance run: live mode, Postgres, MongoDB, product variants.
+
 ## Not covered by this run
 
 - Refunds and chargebacks: covered by unit tests only; Mollie's test mode would need a refund
