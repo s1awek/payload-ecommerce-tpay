@@ -123,5 +123,5 @@ First public release.
   checkout never reaches the plugin's decrement at all. Both cases are the shop's
   to reconcile; see "Known limitations" in the README.
 
-[Unreleased]: https://github.com/s1awek/payload-ecommerce-tpay/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/s1awek/payload-ecommerce-tpay/releases/tag/v0.1.0
+[Unreleased]: https://github.com/s1awek/payload-ecommerce-payments/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/s1awek/payload-ecommerce-payments/releases/tag/v0.1.0

@@ -9,13 +9,13 @@
     "ecommerce",
     "payments"
   ],
-  "homepage": "https://github.com/s1awek/payload-ecommerce-tpay#readme",
+  "homepage": "https://github.com/s1awek/payload-ecommerce-payments/tree/master/packages/core#readme",
   "bugs": {
-    "url": "https://github.com/s1awek/payload-ecommerce-tpay/issues"
+    "url": "https://github.com/s1awek/payload-ecommerce-payments/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/s1awek/payload-ecommerce-tpay.git",
+    "url": "git+https://github.com/s1awek/payload-ecommerce-payments.git",
     "directory": "packages/core"
   },
   "license": "MIT",
