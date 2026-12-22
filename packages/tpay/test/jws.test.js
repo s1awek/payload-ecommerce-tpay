@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { createSign, generateKeyPairSync } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { before, describe, it } from 'node:test'
+import { after, before, describe, it } from 'node:test'
 
 import { verifyJwsSignature } from '../dist/verify.js'
 
@@ -51,6 +51,10 @@ before(() => {
   leafKey = readFileSync(join(dir, 'leaf.key'), 'utf8')
   roguePem = readFileSync(join(dir, 'rogue.pem'), 'utf8')
   rogueKey = readFileSync(join(dir, 'rogue.key'), 'utf8')
+})
+
+after(() => {
+  if (dir) rmSync(dir, { recursive: true, force: true })
 })
 
 const sign = (body, key, x5u) => {
