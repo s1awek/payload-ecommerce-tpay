@@ -153,7 +153,7 @@ Steps 3 and 4 both finish the order, whichever arrives first, and neither create
 
 If the buyer is back before the payment has gone through, `confirm-order` answers HTTP 500 (the plugin answers every refusal that way). `POST /api/payments/tpay/status` with `transactionID` (and `secret` for a guest cart) tells the checkout where things stand without settling anything: it answers `status`, and `orderID` once there is an order, from the database only.
 
-Measured on a live instance with plugin 3.96.0 and SQLite at its default settings, against a local fake of the Tpay API: notification first, buyer first, the notification landing while `confirm-order` was asking Tpay, and a BLIK poll first all ended with one order and the stock taken from 5 to 4 once; a repeated `confirm-order` answers `Order already confirmed`. Version 0.1.0 was also run against a real sandbox notification signed by Tpay, in [`dev/`](dev/README.md).
+Measured on live instances with plugin 3.96.0 and 3.97.0 and SQLite at its default settings, against a local fake of the Tpay API: notification first, buyer first, the notification landing while `confirm-order` was asking Tpay, and a BLIK poll first all ended with one order and the stock taken from 5 to 4 once; a repeated `confirm-order` answers `Order already confirmed`. Version 0.1.0 was also run against a real sandbox notification signed by Tpay, in [`dev/`](dev/README.md).
 
 ## BLIK in your own checkout (BLIK level 0)
 

@@ -154,7 +154,7 @@ Kroki 3 i 4 domykają zamówienie niezależnie od siebie, w dowolnej kolejności
 
 Jeśli kupujący wróci, zanim płatność przejdzie, `confirm-order` odpowie błędem HTTP 500 (wtyczka tak odpowiada na każdą odmowę). `POST /api/payments/tpay/status` z `transactionID` (a przy koszyku gościa z `secret`) powie kasie, na czym stoi płatność, niczego nie domykając: odpowiada `status`, a gdy jest już zamówienie, także `orderID`, wyłącznie z bazy.
 
-Zmierzone na żywej instancji z wtyczką 3.96.0, SQLite w ustawieniach domyślnych i lokalną atrapą API Tpay: najpierw powiadomienie, najpierw kupujący, powiadomienie w trakcie, gdy `confirm-order` pytał Tpay, i najpierw odpytanie BLIK - każdy przebieg skończył się jednym zamówieniem i stanem zdjętym z 5 na 4 raz, a powtórzone `confirm-order` odpowiada `Order already confirmed`. Wersja 0.1.0 przeszła też przez prawdziwe powiadomienie z piaskownicy podpisane przez Tpay, w [`dev/`](dev/README.md).
+Zmierzone na żywych instancjach z wtyczką 3.96.0 i 3.97.0, SQLite w ustawieniach domyślnych i lokalną atrapą API Tpay: najpierw powiadomienie, najpierw kupujący, powiadomienie w trakcie, gdy `confirm-order` pytał Tpay, i najpierw odpytanie BLIK - każdy przebieg skończył się jednym zamówieniem i stanem zdjętym z 5 na 4 raz, a powtórzone `confirm-order` odpowiada `Order already confirmed`. Wersja 0.1.0 przeszła też przez prawdziwe powiadomienie z piaskownicy podpisane przez Tpay, w [`dev/`](dev/README.md).
 
 ## BLIK na stronie sklepu (BLIK 0)
 

@@ -125,7 +125,10 @@ A narrowed, independent run on commit 88de445 (after the fixes above), again on 
 tarballs: Payload 3.90.0 and 3.97.0, SQLite and Postgres, Mollie's test mode and a fake Mollie API. The retry test
 that failed 24 of 36 checks on 6e6b2a9 passed 48 of 48 on SQLite. The run still failed C3 on one kind of cart, and
 found one regression. The commit that adds this section fixes N1-N5, checked with the same tools: retry 48/48, two payments
-from one cart 31/31, the full fake-API suite 92/92, on 3.90.0 and 3.97.0.
+from one cart 31/31, the full fake-API suite 92/92, on 3.90.0 and 3.97.0. One cart was then taken through Mollie's test
+mode again (3.97.0, route `/backend/`): a payment left open, one canceled, one paid by card, then the open one paid too;
+the webhook address at Mollie was right and both reports were answered with 200, 7/7. The Tpay package sends Tpay the
+same three requests as the published 0.1.0 (compared on a fake API).
 
 - **N1, failed C3, fixed: a list inside a cart item.** A shop that adds an array to cart items (personalisations)
   still got a 500 on the second payment, `UNIQUE constraint failed: transactions_items_customizations.id`: only the
