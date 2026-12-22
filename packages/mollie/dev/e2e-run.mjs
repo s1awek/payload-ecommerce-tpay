@@ -41,6 +41,15 @@ const SCENARIOS = [
   { bank: 'ING', currency: 'EUR', method: 'iDEAL | Wero', name: 'ideal-paid-webhook-first', order: 'webhook-first', status: 'paid' },
   { currency: 'EUR', method: 'Bancontact', name: 'bancontact-paid-return-first', order: 'return-first', status: 'paid' },
   { currency: 'EUR', method: 'Bank transfer', name: 'banktransfer-paid', status: 'paid' },
+  { currency: 'EUR', method: 'eps', name: 'eps-paid', status: 'paid' },
+  { bank: 'KBC', currency: 'EUR', method: 'KBC/CBC', name: 'kbc-paid', status: 'paid' },
+  { currency: 'EUR', method: 'Belfius Pay Button', name: 'belfius-paid', status: 'paid' },
+  { currency: 'EUR', method: 'Pay By Bank', name: 'paybybank-paid', status: 'paid' },
+  { currency: 'EUR', method: 'MB Way', name: 'mbway-paid', status: 'paid' },
+  { currency: 'EUR', method: 'Multibanco', name: 'multibanco-paid', status: 'paid' },
+  { currency: 'CHF', method: 'TWINT', name: 'twint-paid', status: 'paid' },
+  { currency: 'SEK', method: 'Swish', name: 'swish-paid', status: 'paid' },
+  { currency: 'EUR', hostMethod: 'paypal', method: 'PayPal', name: 'paypal-paid', status: 'paid' },
   { hostMethod: 'blik', method: 'Blik', name: 'blik-canceled-return-first', order: 'return-first', status: 'canceled' },
   { hostMethod: 'blik', method: 'Blik', name: 'blik-failed-webhook-first', order: 'webhook-first', status: 'failed' },
   { hostMethod: 'blik', method: 'Blik', name: 'blik-expired', status: 'expired' },
@@ -109,11 +118,15 @@ const run = async (browser, scenario) => {
   await page.goto(paymentUrl, { waitUntil: 'networkidle' })
   await shot(page, scenario.name, '1-methods')
   if (!scenario.hostMethod) {
+    // Mollie folds a longer list of methods behind "Show more".
+    if (!(await page.getByText(scenario.method, { exact: true }).isVisible())) {
+      await page.getByText('Show more', { exact: true }).click()
+    }
     await page.getByText(scenario.method, { exact: true }).click()
     await page.waitForLoadState('networkidle')
   }
 
-  // iDEAL asks for the buyer's bank first.
+  // iDEAL and KBC/CBC ask for the buyer's bank first.
   if (scenario.bank) {
     await page.getByText(scenario.bank, { exact: true }).click()
     await page.waitForLoadState('networkidle')

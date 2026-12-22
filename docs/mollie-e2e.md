@@ -187,6 +187,23 @@ webhook over a tunnel. Scenarios in [`e2e-run.mjs`](../packages/mollie/dev/e2e-r
 | Bank transfer | as they came | 200 `Order confirmed successfully` | 200 | `succeeded` | 1 | 5, 4 |
 | Bank transfer, left open first, paid later | as they came | 200 `Order confirmed successfully` | 200 | `pending`, no order and stock 5 while open, then `succeeded` | 1 | 5, 4 |
 
+
+A second round the same day, for the methods below, with no public tunnel to be had: the payments were made on Mollie's
+test page and read from Mollie's API as before, but the webhook call was posted to the host by the script, after the
+buyer's return.
+
+| Method | Currency | Buyer's return | Webhook | Transaction | Orders | Stock |
+|---|---|---|---|---|---|---|
+| EPS, KBC/CBC (asks for a bank), Belfius, Pay by Bank, MB WAY, Multibanco, card | EUR, the card PLN | 200 each | 200 each | `succeeded` | 1 each | 5, 4 each |
+| BLIK | PLN | 200 | 200 | `succeeded` | 1 | 5, 4 |
+| TWINT | CHF | 200 | 200 | `succeeded` | 1 | 5, 4 |
+| Swish | SEK | 200 | 200 | `succeeded` | 1 | 5, 4 |
+| PayPal, with `method: 'paypal'` on the adapter | EUR | 200 | 200 | `succeeded` | 1 | 5, 4 |
+
+- With Klarna and PayPal switched on, Mollie's page listed neither for a payment without order lines and without a fixed
+  method; every other method stayed available. Asked for directly, Klarna answered 422 "A billing address is required".
+- Mollie refused to switch on Przelewy24, MyBank and Satispay for this account ("method is unavailable"). Przelewy24 was
+  paid earlier, while it was in the default set described below.
 - An open bank transfer expires after 14 days (`expiresAt`).
 - Until any method is switched on for the website profile, a test key gets Mollie's most popular methods (cards, BLIK and
   Przelewy24 in our case). Switching on the first one replaced that set, and switching the three off again (HTTP 204, twice)

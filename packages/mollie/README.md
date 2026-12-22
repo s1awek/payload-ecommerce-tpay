@@ -14,11 +14,12 @@ Mollie's page shows the buyer every method your Mollie account has switched on f
 
 | | Methods |
 | --- | --- |
-| Paid end to end in Mollie's test mode | cards, BLIK, Przelewy24, iDEAL (with Wero), Bancontact, SEPA bank transfer |
-| The same flow, not yet paid by us | PayPal, Apple Pay, Google Pay, EPS, KBC/CBC, Belfius, Pay by Bank, MyBank, TWINT, Swish, MB WAY, Multibanco, Satispay, gift cards |
-| Not supported yet | Klarna, Billie, Riverty, Billink and vouchers: Mollie accepts them only with the order lines, which this adapter does not send |
+| Paid end to end in Mollie's test mode | cards, BLIK, Przelewy24, iDEAL (with Wero), Bancontact, PayPal, SEPA bank transfer, EPS, KBC/CBC, Belfius, Pay by Bank, TWINT, Swish, MB WAY, Multibanco |
+| The same flow, not yet paid by us | Apple Pay, Google Pay, MyBank, Satispay, gift cards |
+| Not supported yet | Klarna, Billie, Riverty, Billink and vouchers: Mollie accepts them only with the order lines, which this adapter does not send. With Klarna switched on, Mollie's page leaves it out and the other methods work |
 
-- **The currency decides.** A shop charging PLN gets cards, BLIK, Przelewy24 and PayPal; iDEAL, Bancontact and most of the others need EUR, TWINT needs CHF and Swish SEK.
+- **The currency decides.** A shop charging PLN gets cards, BLIK and Przelewy24; iDEAL, Bancontact and most of the others need EUR, TWINT needs CHF and Swish SEK. The package exports `PLN` and `EUR`; any other currency with two decimal places goes into the plugin's `supportedCurrencies` as `{ code: 'CHF', decimals: 2, label: 'Swiss franc', symbol: 'CHF' }`.
+- **PayPal.** Mollie's test page did not list it among the methods; the payment went through with `method: 'paypal'` set on the adapter.
 - **A bank transfer takes days.** The payment stays open at Mollie for two weeks and the transaction stays `pending`; the order is created when the money arrives. A buyer who returns before that should read on the return page that the shop is waiting for the transfer.
 - **Test mode starts with a default set.** As long as no method has ever been switched on for the website profile, a test key shows Mollie's most popular ones. The first method you switch on replaces that set, so switch on every method you want to test.
 

@@ -14,11 +14,12 @@ Strona Mollie pokazuje kupującemu wszystkie metody włączone na Twoim koncie M
 
 | | Metody |
 | --- | --- |
-| Opłacone od początku do końca w trybie testowym Mollie | karty, BLIK, Przelewy24, iDEAL (razem z Wero), Bancontact, przelew SEPA |
-| Ten sam przebieg, jeszcze przez nas nieopłacone | PayPal, Apple Pay, Google Pay, EPS, KBC/CBC, Belfius, Pay by Bank, MyBank, TWINT, Swish, MB WAY, Multibanco, Satispay, karty podarunkowe |
-| Jeszcze nieobsługiwane | Klarna, Billie, Riverty, Billink i vouchery: Mollie przyjmuje je tylko z listą pozycji zamówienia, której ten adapter nie wysyła |
+| Opłacone od początku do końca w trybie testowym Mollie | karty, BLIK, Przelewy24, iDEAL (razem z Wero), Bancontact, PayPal, przelew SEPA, EPS, KBC/CBC, Belfius, Pay by Bank, TWINT, Swish, MB WAY, Multibanco |
+| Ten sam przebieg, jeszcze przez nas nieopłacone | Apple Pay, Google Pay, MyBank, Satispay, karty podarunkowe |
+| Jeszcze nieobsługiwane | Klarna, Billie, Riverty, Billink i vouchery: Mollie przyjmuje je tylko z listą pozycji zamówienia, której ten adapter nie wysyła. Gdy Klarna jest włączona na koncie, strona Mollie ją pomija, a pozostałe metody działają |
 
-- **Decyduje waluta.** Sklep w PLN dostaje karty, BLIK, Przelewy24 i PayPal; iDEAL, Bancontact i większość pozostałych wymaga EUR, TWINT CHF, a Swish SEK.
+- **Decyduje waluta.** Sklep w PLN dostaje karty, BLIK i Przelewy24; iDEAL, Bancontact i większość pozostałych wymaga EUR, TWINT CHF, a Swish SEK. Paczka eksportuje `PLN` i `EUR`; każdą inną walutę z dwoma miejscami po przecinku wpisuje się w `supportedCurrencies` wtyczki jako `{ code: 'CHF', decimals: 2, label: 'Frank szwajcarski', symbol: 'CHF' }`.
+- **PayPal.** Strona testowa Mollie nie pokazała go na liście metod; płatność przeszła z `method: 'paypal'` ustawionym w adapterze.
 - **Przelew bankowy trwa kilka dni.** Płatność jest w Mollie otwarta przez dwa tygodnie, a transakcja zostaje `pending`; zamówienie powstaje, gdy pieniądze dotrą. Kupujący, który wróci wcześniej, powinien przeczytać na stronie powrotu, że sklep czeka na przelew.
 - **Tryb testowy zaczyna od zestawu domyślnego.** Dopóki na profilu strony nie włączono żadnej metody, klucz testowy pokazuje najpopularniejsze metody Mollie. Pierwsza włączona metoda zastępuje ten zestaw, więc włącz wszystkie, które chcesz sprawdzić.
 

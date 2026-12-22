@@ -55,7 +55,16 @@ export default buildConfig({
           isAdmin({ req }) ? true : req.user ? { customer: { equals: req.user.id } } : false,
         publicAccess: () => true,
       },
-      currencies: { defaultCurrency: 'PLN', supportedCurrencies: [PLN, EUR] },
+      // CHF and SEK for TWINT and Swish, defined the way a shop would define them.
+      currencies: {
+        defaultCurrency: 'PLN',
+        supportedCurrencies: [
+          PLN,
+          EUR,
+          { code: 'CHF', decimals: 2, label: 'Swiss franc', symbol: 'CHF' },
+          { code: 'SEK', decimals: 2, label: 'Swedish krona', symbol: 'kr' },
+        ],
+      },
       customers: { slug: 'users' },
       payments: {
         paymentMethods: [
