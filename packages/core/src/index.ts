@@ -43,3 +43,4 @@ export {
   waitForCanonicalOrder,
 } from './settle.js'
 export { markTransactionStatus } from './status.js'
+export { publicEndpointUrl } from './url.js'

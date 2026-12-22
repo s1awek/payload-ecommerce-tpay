@@ -45,7 +45,7 @@ Measured 2026-12-18 by reading the published `dist/endpoints/confirmOrder.js` of
   exists (the notification created it), and stock is never decremented. The other order of events (buyer back
   before the notification) ends in the same 500 by the same check; that one needs a real sandbox payment and was not
   run, because the Tpay sandbox answered the authentication request with a Cloudflare 403 block page that day.
-- The answer is core v2 and Tpay 0.2.0 (branch `core-v2`, not yet published). Adapters built on the core require
+- The answer is core v2 and Tpay 0.2.0 (packages `payload-ecommerce-core` 0.1.0 and `payload-ecommerce-tpay` 0.2.0). Adapters built on the core require
   `>=3.90.0`. On the buyer's return the adapter verifies the payment with the provider and calls the plugin's
   `finalizeOrder` exactly once (`confirmWithPlugin`); when the transaction is already settled it skips the provider
   and calls `finalizeOrder` anyway, which returns the canonical order. Every path the plugin does not see (the

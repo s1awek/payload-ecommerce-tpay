@@ -119,7 +119,33 @@ cases test mode cannot produce. Result for commit 6e6b2a9: 26 of 27 criteria pas
 
 Not covered by the acceptance run: live mode, Postgres, MongoDB, product variants.
 
-## Not covered by this run
+## Second acceptance run, 22.12.2026
+
+A narrowed, independent run on commit 88de445 (after the fixes above), again on shops installed from packed
+tarballs: Payload 3.90.0 and 3.97.0, SQLite and Postgres, Mollie's test mode and a fake Mollie API. The retry test
+that failed 24 of 36 checks on 6e6b2a9 passed 48 of 48 on SQLite. The run still failed C3 on one kind of cart, and
+found one regression. The commit that adds this section fixes N1-N5, checked with the same tools: retry 48/48, two payments
+from one cart 31/31, the full fake-API suite 92/92, on 3.90.0 and 3.97.0.
+
+- **N1, failed C3, fixed: a list inside a cart item.** A shop that adds an array to cart items (personalisations)
+  still got a 500 on the second payment, `UNIQUE constraint failed: transactions_items_customizations.id`: only the
+  item row's own `id` was dropped. The core now drops the row ids of every array and blocks field inside an item,
+  following the collection's schema, so ids of relationships and JSON values stay. Checked on SQLite (3.90.0,
+  3.97.0) and Postgres (3.97.0), and for the Tpay package on SQLite 3.97.0.
+- **N2, regression, fixed: an empty `webhookUrl`** (`webhookUrl: process.env.X` with `X=`) refused every payment.
+  Empty means "not given" again.
+- **N3, fixed: four README sentences** did not match the behaviour: how to finish a payment stuck in `processing`
+  (the order may already exist), what "Previous page" does (Mollie canceled the payment in 6 of 6 tries), the message
+  for `localhost`, and two payments started from one cart, which can both be paid.
+- **N4, fixed: the refusal for `localhost` and private addresses** names the setting to change again.
+- **N5, fixed: a shop under a Next.js `basePath`** got a webhook address without it, and Mollie's reports ended in a
+  404. The core now builds the address from the public address, the base path and the API route, for Tpay as well.
+- **N6, open, imposed by the plugin: on Postgres** a refused `confirm-order` is rolled back together with the final
+  state the adapter wrote, so `/status` answers `pending` until Mollie's webhook arrives. Described in the README.
+
+Not covered: MongoDB, live mode, Next.js with `trailingSlash`, the admin panel in a browser.
+
+## Not covered by the first run
 
 - Refunds and chargebacks: covered by unit tests only; Mollie's test mode would need a refund
   created in the dashboard or through the API.

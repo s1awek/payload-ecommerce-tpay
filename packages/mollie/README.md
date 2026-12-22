@@ -14,7 +14,7 @@ Written for the plugin's official `PaymentAdapter` contract, so it plugs in exac
 - Node 20.9 or newer
 - A Mollie account with an API key: `test_...` for test mode, `live_...` for real payments (Mollie dashboard: Developers > API keys)
 
-Developed and tested against Payload and `@payloadcms/plugin-ecommerce` 3.96.0. The plugin pins `payload` to an exact version in its own peer dependencies, so the two always move together; this package accepts the 3.x line from 3.90.0 and does not claim compatibility with 4.x. 3.90.0 is where the plugin took over settling the order through the `finalizeOrder` callback, which this adapter relies on.
+Tested against Payload and `@payloadcms/plugin-ecommerce` 3.90.0, 3.96.0 and 3.97.0. The plugin pins `payload` to an exact version in its own peer dependencies, so the two always move together; this package accepts the 3.x line from 3.90.0 and does not claim compatibility with 4.x. 3.90.0 is where the plugin took over settling the order through the `finalizeOrder` callback, which this adapter relies on.
 
 ## Install
 
@@ -69,7 +69,7 @@ const paymentMethods = [mollieAdapterClient({ label: 'Card, BLIK, Przelewy24' })
 | `apiKey` | `string` | `MOLLIE_API_KEY` | Mollie API key. The prefix decides the mode: `test_` or `live_`. Anything else (an organization access token, a typo) stops the shop at startup. |
 | `redirectUrl` | `string` | none, **required** | Where Mollie returns the buyer, paid or not. The adapter appends `transactionID=<id>`, keeping any query you put there. May be a local address while developing: only the buyer's browser follows it. |
 | `cancelUrl` | `string` | none | Where Mollie sends a buyer who cancels on its page. Without it Mollie uses `redirectUrl`. |
-| `webhookUrl` | `string` | `NEXT_PUBLIC_SERVER_URL` (or `PAYLOAD_PUBLIC_SERVER_URL`) + the API route (`routes.api`, `/api` by default) + `/payments/mollie/webhook` | Public address Mollie reports payment changes to. See [Webhook address](#webhook-address). |
+| `webhookUrl` | `string` | `NEXT_PUBLIC_SERVER_URL` (or `PAYLOAD_PUBLIC_SERVER_URL`) + the Next.js `basePath`, if any + the API route (`routes.api`, `/api` by default) + `/payments/mollie/webhook` | Public address Mollie reports payment changes to. See [Webhook address](#webhook-address). |
 | `description` | `({ cartID, transactionID }) => string` | `Order <cartID>` | Text the buyer sees on Mollie's page and on the statement. Cut to Mollie's 255 characters. |
 | `locale` | `string` | Mollie's choice from the browser | Language of Mollie's page, e.g. `pl_PL`, `en_US`. |
 | `method` | `string \| string[]` | none (Mollie shows every method the account has) | Restricts the methods on Mollie's page, e.g. `['blik', 'przelewy24']`. |
@@ -92,7 +92,7 @@ Settling a payment is five writes: claim the transaction, create the order, mark
 
 **On SQLite, leave transactions off, which is the default.** With `transactionOptions` set, the plugin's `confirm-order` holds an immediate write transaction while the adapter asks the payment provider about the payment, and a webhook arriving in that window fails with `SQLITE_BUSY`. This was measured with the Tpay package from the same family, which shares the settlement code; nothing was written half way, but every overlap turns into an error.
 
-The cost of running without a database transaction: a failure halfway through settlement (the database going away after the claim, or a product deleted between checkout and payment) leaves the transaction in `processing`, which no path settles again. Mollie's webhook retries and the buyer's return both end in an error, and the payment needs a person to create the order. The plugin's own settlement behaves the same. Measured once on SQLite with an induced database failure (acceptance run, December 2026). Watch for transactions that stay in `processing` for more than a few minutes; on Postgres, turn transactions on.
+The cost of running without a database transaction: a failure halfway through settlement (the database going away after the claim, or a product deleted between checkout and payment) leaves the transaction in `processing`, which no path settles again. Mollie's webhook retries and the buyer's return both end in an error, and the payment needs a person to finish it. Look for an order linked to that transaction first: after a deleted product the order is already there, unfinished (the cart not marked, the stock not taken), and creating another one would double it. Create an order only when there is none. The plugin's own settlement behaves the same. Measured once on SQLite with an induced database failure (acceptance run, December 2026). Watch for transactions that stay in `processing` for more than a few minutes; on Postgres, turn transactions on.
 
 ### Environment variables
 
@@ -124,7 +124,7 @@ The key decides: a `test_` key creates test payments, a `live_` key real ones. N
 In test mode Mollie's page lets you choose the outcome (paid, failed, canceled, expired) after picking a method; for cards it first asks for one of Mollie's test card numbers, which the page lists, and for Przelewy24 for the buyer's e-mail. Three things measured there are worth knowing before you build the return page:
 
 - **Without a fixed `method`, an unpaid outcome is not final.** Choosing failed, canceled or expired sends the buyer back to Mollie's method list, and the payment stays `open`: they can still pay another way. Only a payment created for one method (`method: 'blik'`, say) ends there and sends the buyer back to the shop.
-- **"Previous page" on Mollie's method list returns the buyer to `redirectUrl`, usually with the payment still `open`.** The return page sees `pending`, and the payment stays open until it is paid or lapses (Mollie's expiry window depends on the method). In one of our test runs Mollie canceled the payment instead, so the return page has to handle both: a payment still pending and one that has ended. Either way the cart stays usable and the buyer can start a new payment.
+- **"Previous page" on Mollie's method list returns the buyer to `redirectUrl`, usually with the payment canceled.** Mollie canceled it in all six tries of our last acceptance run (December 2026); an earlier run saw it stay `open` until it is paid or lapses. The return page has to handle both: a payment that has ended and one still pending. Either way the cart stays usable and the buyer can start a new payment.
 - **An expired payment does not bring the buyer back at all.** Mollie keeps them on its own page; only the webhook reports it.
 
 ## How a payment runs
@@ -136,7 +136,7 @@ In test mode Mollie's page lets you choose the outcome (paid, failed, canceled, 
 
 Steps 3 and 4 both finish the order, whichever arrives first, and neither creates a second one or takes the stock twice. That matters because the browser may never come back: the buyer can pay and close the tab.
 
-If the buyer is back before Mollie has the payment as paid, `confirm-order` answers HTTP 500 (the plugin answers every refusal that way). `POST /api/payments/mollie/status` with `transactionID` (and `secret` for a guest cart) tells the checkout where things stand without settling anything: it answers `status`, and `orderID` once there is an order, from the database only.
+If the buyer is back before Mollie has the payment as paid, `confirm-order` answers HTTP 500 (the plugin answers every refusal that way). `POST /api/payments/mollie/status` with `transactionID` (and `secret` for a guest cart) tells the checkout where things stand without settling anything: it answers `status`, and `orderID` once there is an order, from the database only. With database transactions on (Postgres), the plugin rolls back what a refused `confirm-order` wrote, so a failed, canceled or expired payment reads `pending` there until Mollie's webhook records its end.
 
 Measured against Mollie's test mode with a real Payload 3.96.0 instance, SQLite and Mollie's own webhook over a public tunnel: card, BLIK and Przelewy24 payments, webhook first and return first, canceled, failed and expired. Every paid payment ended with one order and the stock taken from 5 to 4 once. The table, with the exact answers, is in `docs/mollie-e2e.md` of the source repository.
 
@@ -161,7 +161,7 @@ The webhook is a public URL, so everything about it assumes someone will try to 
 - **Payment state comes from the Mollie API, never from the browser.** The return address is client side and anyone can open it by hand, so `confirm-order` asks Mollie what happened.
 - **The proof of payment has to be about this transaction.** `confirm-order` asks Mollie about the payment id stored on the transaction, never about one supplied in the request, and `paid` only counts if Mollie reports the same amount and currency as the transaction. Otherwise a buyer could pay a cheap payment and present it as proof for an expensive transaction. A mismatch is refused, logged, and the webhook is acknowledged (asking again would read the same answer).
 - **Nobody confirms a transaction they cannot prove is theirs.** `confirm-order` requires the logged in owner of the transaction or the cart `secret`. An identifier that matches nothing gets the same answer as one that belongs to somebody else (from `confirm-order` the plugin's generic HTTP 500 `Error confirming order.`, which the plugin gives every adapter refusal; from the status endpoint HTTP 403), so neither endpoint can be walked to learn which transactions exist.
-- **A cart is paid for once.** Starting a payment for a cart whose `purchasedAt` is set is refused, read from the database rather than from the cart object the plugin hands over.
+- **A cart is paid for once.** Starting a payment for a cart whose `purchasedAt` is set is refused, read from the database rather than from the cart object the plugin hands over. Payments started before that moment are not withdrawn: a buyer with two payment pages open can pay both. Each payment then gets its own order and takes stock, because money taken is never left without an order, and returning the surplus is up to you.
 - **The key stays on the server.** Errors from the Mollie API are reduced to Mollie's own message and HTTP status before they reach a log line or a response; the key and the API address are never in them.
 
 ## Amounts

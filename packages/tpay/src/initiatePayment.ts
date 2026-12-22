@@ -3,6 +3,7 @@ import type { PayloadRequest } from 'payload'
 import {
   assertCartNotPurchased as coreAssertCartNotPurchased,
   flattenCartItems,
+  publicEndpointUrl,
 } from '@wellmade-online/payload-ecommerce-core'
 
 import { minorToDecimalString } from './amount.js'
@@ -46,7 +47,7 @@ export const assertCartNotPurchased = (args: {
 }): Promise<void> => coreAssertCartNotPurchased({ ...args, logPrefix: 'Tpay' })
 
 export const initiatePayment =
-  (props: TpayAdapterArgs & { client: TpayClient }) =>
+  (props: TpayAdapterArgs & { client: TpayClient; serverUrl?: string }) =>
   async ({
     cartsSlug,
     data,
@@ -66,7 +67,9 @@ export const initiatePayment =
     transactionsSlug: string
   }) => {
     const payload = req.payload
-    const { client, lang, notificationUrl, payerErrorUrl, payerSuccessUrl } = props
+    const { client, lang, payerErrorUrl, payerSuccessUrl, serverUrl } = props
+    const notificationUrl =
+      props.notificationUrl || publicEndpointUrl({ path: '/payments/tpay/notifications', req, serverUrl })
     // The plugin hands `cartsSlug` to `confirmOrder` but not here, so the
     // adapter option is what a renamed collection travels through.
     const carts = cartsSlug || props.cartsSlug || 'carts'
@@ -111,7 +114,7 @@ export const initiatePayment =
 
     await assertCartNotPurchased({ cart, cartsSlug: carts, req })
 
-    const items = flattenCartItems(cart.items)
+    const items = flattenCartItems(cart.items, { req, transactionsSlug })
 
     // The transaction document is created BEFORE the request to Tpay, so that
     // the notification has something to land on even when writing the Tpay

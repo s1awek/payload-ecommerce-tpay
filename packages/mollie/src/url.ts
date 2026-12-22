@@ -92,7 +92,7 @@ export const assertPublicHttpUrl = (value: string | undefined, fix: string): str
 
   if (isUnreachableFromInternet(value)) {
     throw new AdapterError(
-      `The Mollie webhook URL points at ${url.hostname}, which Mollie cannot reach from the internet. Use the shop's public address, or a tunnel while developing.`,
+      `The Mollie webhook URL points at ${url.hostname}, which Mollie cannot reach from the internet: ${fix}, to the shop's public address or to a tunnel while developing.`,
       500,
     )
   }

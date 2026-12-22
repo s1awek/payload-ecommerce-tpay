@@ -14,7 +14,7 @@ Napisany pod oficjalny kontrakt `PaymentAdapter` wtyczki, więc wpina się dokł
 - Node 20.9 lub nowszy
 - Konto Mollie z kluczem API: `test_...` w trybie testowym, `live_...` dla prawdziwych płatności (panel Mollie: Developers > API keys)
 
-Rozwijany i testowany na Payload i `@payloadcms/plugin-ecommerce` 3.96.0. Wtyczka przypina `payload` do dokładnej wersji we własnych zależnościach równorzędnych, więc obie paczki zawsze idą razem; ten pakiet przyjmuje linię 3.x od 3.90.0 i nie deklaruje zgodności z 4.x. W 3.90.0 wtyczka przejęła rozliczanie zamówienia przez callback `finalizeOrder`, na którym ten adapter się opiera.
+Testowany na Payload i `@payloadcms/plugin-ecommerce` 3.90.0, 3.96.0 i 3.97.0. Wtyczka przypina `payload` do dokładnej wersji we własnych zależnościach równorzędnych, więc obie paczki zawsze idą razem; ten pakiet przyjmuje linię 3.x od 3.90.0 i nie deklaruje zgodności z 4.x. W 3.90.0 wtyczka przejęła rozliczanie zamówienia przez callback `finalizeOrder`, na którym ten adapter się opiera.
 
 ## Instalacja
 
@@ -69,7 +69,7 @@ const paymentMethods = [mollieAdapterClient({ label: 'Karta, BLIK, Przelewy24' }
 | `apiKey` | `string` | `MOLLIE_API_KEY` | Klucz API Mollie. Prefiks decyduje o trybie: `test_` albo `live_`. Cokolwiek innego (token dostępu organizacji, literówka) zatrzymuje sklep przy starcie. |
 | `redirectUrl` | `string` | brak, **wymagane** | Dokąd Mollie odsyła kupującego, z płatnością czy bez. Adapter dopisuje `transactionID=<id>`, zachowując Twoje parametry. W trakcie developmentu może to być adres lokalny: idzie za nim tylko przeglądarka kupującego. |
 | `cancelUrl` | `string` | brak | Dokąd Mollie odsyła kupującego, który anuluje płatność na jej stronie. Bez tej opcji Mollie używa `redirectUrl`. |
-| `webhookUrl` | `string` | `NEXT_PUBLIC_SERVER_URL` (albo `PAYLOAD_PUBLIC_SERVER_URL`) + trasa API (`routes.api`, domyślnie `/api`) + `/payments/mollie/webhook` | Publiczny adres, na który Mollie zgłasza zmiany płatności. Zobacz [Adres webhooka](#adres-webhooka). |
+| `webhookUrl` | `string` | `NEXT_PUBLIC_SERVER_URL` (albo `PAYLOAD_PUBLIC_SERVER_URL`) + `basePath` Next.js, jeśli jest + trasa API (`routes.api`, domyślnie `/api`) + `/payments/mollie/webhook` | Publiczny adres, na który Mollie zgłasza zmiany płatności. Zobacz [Adres webhooka](#adres-webhooka). |
 | `description` | `({ cartID, transactionID }) => string` | `Order <cartID>` | Tekst widoczny dla kupującego na stronie Mollie i na wyciągu. Przycinany do 255 znaków, limitu Mollie. |
 | `locale` | `string` | wybór Mollie na podstawie przeglądarki | Język strony Mollie, np. `pl_PL`, `en_US`. |
 | `method` | `string \| string[]` | brak (Mollie pokazuje wszystkie metody konta) | Zawęża metody na stronie Mollie, np. `['blik', 'przelewy24']`. |
@@ -92,7 +92,7 @@ Rozliczenie płatności to pięć zapisów: zajęcie transakcji, utworzenie zam�
 
 **Na SQLite zostaw transakcje wyłączone, jak domyślnie.** Z ustawionym `transactionOptions` endpoint `confirm-order` wtyczki trzyma transakcję zapisu, gdy adapter pyta operatora o płatność, a webhook, który przyjdzie w tym oknie, kończy się `SQLITE_BUSY`. Zmierzone na pakiecie Tpay z tej samej rodziny, który dzieli kod rozliczenia; nic nie zapisało się w połowie, ale każde nałożenie się ścieżek kończy się błędem.
 
-Koszt pracy bez transakcji bazy: awaria w połowie domknięcia (baza znika po zajęciu transakcji albo produkt zostaje usunięty między kasą a zapłatą) zostawia transakcję w stanie `processing`, której żadna droga już nie domknie. Ponowienia webhooka Mollie i powrót kupującego kończą się błędem, a zamówienie musi utworzyć człowiek. Własne domknięcie wtyczki zachowuje się tak samo. Zmierzone raz na SQLite z wywołaną awarią bazy (przebieg odbiorczy, grudzień 2026). Obserwuj transakcje, które zostają w `processing` dłużej niż kilka minut; na Postgresie włącz transakcje.
+Koszt pracy bez transakcji bazy: awaria w połowie domknięcia (baza znika po zajęciu transakcji albo produkt zostaje usunięty między kasą a zapłatą) zostawia transakcję w stanie `processing`, której żadna droga już nie domknie. Ponowienia webhooka Mollie i powrót kupującego kończą się błędem, a płatność musi dokończyć człowiek. Najpierw poszukaj zamówienia powiązanego z tą transakcją: po usuniętym produkcie zamówienie już istnieje, tylko niedokończone (koszyk nieoznaczony, stan niezdjęty), a utworzenie drugiego by je podwoiło. Nowe zamówienie twórz tylko wtedy, gdy żadnego nie ma. Własne domknięcie wtyczki zachowuje się tak samo. Zmierzone raz na SQLite z wywołaną awarią bazy (przebieg odbiorczy, grudzień 2026). Obserwuj transakcje, które zostają w `processing` dłużej niż kilka minut; na Postgresie włącz transakcje.
 
 ### Zmienne środowiskowe
 
@@ -124,7 +124,7 @@ Decyduje klucz: klucz `test_` tworzy płatności testowe, klucz `live_` prawdziw
 W trybie testowym strona Mollie pozwala wybrać wynik (paid, failed, canceled, expired) po wyborze metody; przy karcie najpierw prosi o jeden z testowych numerów kart Mollie, które sama wyświetla, a przy Przelewy24 o e-mail kupującego. Trzy rzeczy zmierzone w tym trybie warto znać, zanim powstanie strona powrotu:
 
 - **Bez ustalonej `method` wynik inny niż „paid” nie jest ostateczny.** Wybór failed, canceled albo expired odsyła kupującego do listy metod Mollie, a płatność zostaje `open`: można jeszcze zapłacić inaczej. Dopiero płatność utworzona dla jednej metody (np. `method: 'blik'`) kończy się na tym wyborze i odsyła kupującego do sklepu.
-- **„Previous page” na liście metod Mollie odsyła kupującego na `redirectUrl`, zwykle z płatnością nadal `open`.** Strona powrotu widzi `pending`, a płatność zostaje otwarta, aż ktoś ją opłaci albo wygaśnie (czas wygaśnięcia u Mollie zależy od metody). W jednym z naszych przebiegów testowych Mollie płatność anulował, więc strona powrotu musi obsłużyć oba przypadki: płatność jeszcze oczekującą i zakończoną. W obu koszyk zostaje gotowy do użycia i kupujący może zacząć nową płatność.
+- **„Previous page” na liście metod Mollie odsyła kupującego na `redirectUrl`, zwykle z płatnością anulowaną.** W ostatnim przebiegu odbiorczym (grudzień 2026) Mollie anulowała ją we wszystkich sześciu próbach; we wcześniejszym zostawała `open`, aż ktoś ją opłaci albo wygaśnie. Strona powrotu musi obsłużyć oba przypadki: płatność zakończoną i jeszcze oczekującą. W obu koszyk zostaje gotowy do użycia i kupujący może zacząć nową płatność.
 - **Wygasła płatność w ogóle nie odsyła kupującego.** Mollie zostawia go na swojej stronie; zgłasza ją tylko webhook.
 
 ## Jak przebiega płatność
@@ -136,7 +136,7 @@ W trybie testowym strona Mollie pozwala wybrać wynik (paid, failed, canceled, e
 
 Kroki 3 i 4 oba kończą zamówienie, niezależnie od tego, który dotrze pierwszy, i żaden nie tworzy drugiego ani nie zdejmuje stanu dwa razy. To ważne, bo przeglądarka może nigdy nie wrócić: kupujący może zapłacić i zamknąć kartę.
 
-Jeśli kupujący wróci, zanim Mollie uzna płatność za opłaconą, `confirm-order` odpowiada HTTP 500 (wtyczka tak odpowiada na każdą odmowę). `POST /api/payments/mollie/status` z `transactionID` (i `secret` dla koszyka gościa) mówi sklepowi, na czym stoi płatność, niczego nie rozliczając: odpowiada `status`, a gdy jest zamówienie, także `orderID`, wyłącznie z bazy.
+Jeśli kupujący wróci, zanim Mollie uzna płatność za opłaconą, `confirm-order` odpowiada HTTP 500 (wtyczka tak odpowiada na każdą odmowę). `POST /api/payments/mollie/status` z `transactionID` (i `secret` dla koszyka gościa) mówi sklepowi, na czym stoi płatność, niczego nie rozliczając: odpowiada `status`, a gdy jest zamówienie, także `orderID`, wyłącznie z bazy. Przy włączonych transakcjach bazy (Postgres) wtyczka wycofuje to, co zapisał odrzucony `confirm-order`, więc płatność nieudana, anulowana albo wygasła ma tam `pending`, dopóki webhook Mollie nie zapisze jej końca.
 
 Zmierzone w trybie testowym Mollie na prawdziwej instancji Payload 3.96.0 z SQLite, z webhookiem wysyłanym przez samą Mollie na publiczny adres tunelu: płatności kartą, BLIK-iem i Przelewy24, webhook pierwszy i powrót pierwszy, anulowanie, odmowa i wygaśnięcie. Każda opłacona płatność skończyła się jednym zamówieniem i stanem magazynu zdjętym raz, z 5 na 4. Tabela z dokładnymi odpowiedziami jest w `docs/mollie-e2e.md` w repozytorium źródłowym.
 
@@ -161,7 +161,7 @@ Webhook to publiczny adres, więc wszystko w nim zakłada, że ktoś spróbuje p
 - **Stan płatności pochodzi z API Mollie, nigdy z przeglądarki.** Adres powrotu jest po stronie przeglądarki i każdy może go otworzyć ręcznie, więc `confirm-order` pyta Mollie, co się stało.
 - **Dowód płatności musi dotyczyć tej transakcji.** `confirm-order` pyta Mollie o identyfikator płatności zapisany w transakcji, nigdy o podany w zapytaniu, a `paid` liczy się tylko wtedy, gdy Mollie podaje tę samą kwotę i walutę co transakcja. Inaczej kupujący mógłby opłacić tanią płatność i przedstawić ją jako dowód dla drogiej transakcji. Rozbieżność jest odrzucana i zapisywana w logu, a webhook dostaje potwierdzenie (ponowne pytanie przeczytałoby to samo).
 - **Nikt nie potwierdzi transakcji, której nie udowodni jako swojej.** `confirm-order` wymaga zalogowanego właściciela transakcji albo `secret` koszyka. Identyfikator, który nie pasuje do niczego, dostaje tę samą odpowiedź co należący do kogoś innego (z `confirm-order` ogólne HTTP 500 `Error confirming order.` wtyczki, które wtyczka daje na każdą odmowę adaptera; z endpointu statusu HTTP 403), więc żadnego z nich nie da się użyć do sprawdzania, które transakcje istnieją.
-- **Koszyk opłaca się raz.** Rozpoczęcie płatności za koszyk z ustawionym `purchasedAt` jest odrzucane, a pole czytane jest z bazy, nie z obiektu koszyka przekazanego przez wtyczkę.
+- **Koszyk opłaca się raz.** Rozpoczęcie płatności za koszyk z ustawionym `purchasedAt` jest odrzucane, a pole czytane jest z bazy, nie z obiektu koszyka przekazanego przez wtyczkę. Płatności rozpoczęte wcześniej nie są wycofywane: kupujący z dwiema otwartymi stronami płatności może opłacić obie. Każda dostaje wtedy własne zamówienie i zdejmuje stan, bo pobrane pieniądze nigdy nie zostają bez zamówienia, a zwrot nadwyżki należy do Ciebie.
 - **Klucz zostaje na serwerze.** Błędy z API Mollie są sprowadzane do komunikatu Mollie i statusu HTTP, zanim trafią do logu albo odpowiedzi; nie ma w nich klucza ani adresu API.
 
 ## Kwoty

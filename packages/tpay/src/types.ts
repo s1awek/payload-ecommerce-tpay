@@ -51,7 +51,8 @@ export type TpayAdapterArgs = {
    * Absolute URL that Tpay will send status change notifications to.
    * Usually `https://your-shop.example.com/api/payments/tpay/notifications`.
    * Built by default from `process.env.NEXT_PUBLIC_SERVER_URL` or
-   * `process.env.PAYLOAD_PUBLIC_SERVER_URL`.
+   * `process.env.PAYLOAD_PUBLIC_SERVER_URL`, the Next.js `basePath` and the
+   * API route (`routes.api`).
    */
   notificationUrl?: string
   /** Return URL after a failed payment. */

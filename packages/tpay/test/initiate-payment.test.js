@@ -171,6 +171,35 @@ describe('payment initiation', () => {
   })
 })
 
+describe('the notification address', () => {
+  const sent = async (props, config) => {
+    const payload = new PayloadStub()
+    if (config) payload.config = config
+    const { calls, client } = fakeClient()
+    await initiatePayment({ client, ...props })({
+      data: { billingAddress, cart, currency: 'PLN', customerEmail: 'a@b.pl' },
+      req: makeReq(payload),
+      transactionsSlug: 'transactions',
+    })
+    return calls[0].callbacks.notification.url
+  }
+
+  it('is derived from the public address and the API route of the shop', async () => {
+    const serverUrl = 'https://shop.example/'
+    assert.equal(await sent({ serverUrl }), 'https://shop.example/api/payments/tpay/notifications')
+    assert.equal(
+      await sent({ serverUrl }, { routes: { api: '/backend' } }),
+      'https://shop.example/backend/payments/tpay/notifications',
+    )
+  })
+
+  it('an explicit address wins, an empty one means "not given"', async () => {
+    const serverUrl = 'https://shop.example'
+    assert.equal(await sent({ notificationUrl: 'https://hooks.example/t', serverUrl }), 'https://hooks.example/t')
+    assert.equal(await sent({ notificationUrl: '', serverUrl }), 'https://shop.example/api/payments/tpay/notifications')
+  })
+})
+
 describe('payer data and cart items', () => {
   it('builds the payer name from first and last name, then company, then email', () => {
     assert.equal(buildPayer({ billingAddress, customerEmail: 'a@b.pl' }).name, 'Anna Nowak')

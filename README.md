@@ -7,7 +7,7 @@ Payment adapters for [`@payloadcms/plugin-ecommerce`](https://www.npmjs.com/pack
 |---|---|---|
 | [`@wellmade-online/payload-ecommerce-tpay`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-tpay) | Tpay: BLIK, bank transfers and cards for Polish shops | [README](packages/tpay/README.md), [po polsku](packages/tpay/README.pl.md) |
 | [`@wellmade-online/payload-ecommerce-mollie`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-mollie) | Mollie: cards, BLIK, Przelewy24, iDEAL and the other Mollie methods | [README](packages/mollie/README.md), [po polsku](packages/mollie/README.pl.md) |
-| [`@wellmade-online/payload-ecommerce-core`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-core) | Shared core the adapters depend on; installed with them | [source](packages/core/src/index.ts) |
+| [`@wellmade-online/payload-ecommerce-core`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-core) | Shared core the adapters depend on; installed with them | [README](packages/core/README.md) |
 
 The core settles a payment with the same compare-and-set the plugin uses, confirms the buyer's return with the
 provider before calling the plugin's `finalizeOrder`, and adds a read-only status endpoint, so one payment gives

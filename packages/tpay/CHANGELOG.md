@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-23
 
 Requires `payload` and `@payloadcms/plugin-ecommerce` **3.90.0 or later**. A shop on 3.83 to
 3.89 stays on 0.1.0.
@@ -42,7 +42,10 @@ Requires `payload` and `@payloadcms/plugin-ecommerce` **3.90.0 or later**. A sho
 - A second payment from the same cart (after a failed, canceled or abandoned first one) works on
   the SQL database adapters. The transaction copied the cart rows' own `id`s, which are primary
   keys of the transaction items table, so the second `initiate` failed with a unique constraint
-  error and left an empty `pending` transaction. 0.1.0 copies the items the same way.
+  error and left an empty `pending` transaction (reproduced on 0.1.0). The row ids of lists a
+  shop added inside a cart item (personalisations, options) are dropped for the same reason.
+- The derived notification address follows the shop's API route (`routes.api`) and the Next.js
+  `basePath`. It was always `/api/...`, so a shop on another route never got Tpay's result.
 
 ### Added
 
@@ -123,5 +126,6 @@ First public release.
   checkout never reaches the plugin's decrement at all. Both cases are the shop's
   to reconcile; see "Known limitations" in the README.
 
-[Unreleased]: https://github.com/s1awek/payload-ecommerce-payments/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/s1awek/payload-ecommerce-payments/releases/tag/v0.1.0
+[Unreleased]: https://github.com/s1awek/payload-ecommerce-payments/compare/tpay-v0.2.0...HEAD
+[0.2.0]: https://github.com/s1awek/payload-ecommerce-payments/releases/tag/tpay-v0.2.0
+[0.1.0]: https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-tpay/v/0.1.0

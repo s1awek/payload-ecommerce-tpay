@@ -135,7 +135,7 @@ describe('starting a Mollie payment', () => {
   }
 
   it('a refusal for an unreachable address is one sentence naming the webhook URL', () =>
-    refuses({ props: { webhookUrl: 'http://localhost:3000/api/payments/mollie/webhook' } }, /^AdapterError: The Mollie webhook URL points at localhost, which Mollie cannot reach/))
+    refuses({ props: { webhookUrl: 'http://localhost:3000/api/payments/mollie/webhook' } }, /^AdapterError: The Mollie webhook URL points at localhost, which Mollie cannot reach from the internet: set `webhookUrl` on the adapter or NEXT_PUBLIC_SERVER_URL in the environment, to the shop's public address or to a tunnel while developing\.$/))
 
   it('derives the webhook address from the public address and the default API route', async () => {
     const { fake } = await run({ props: { serverUrl: 'https://shop.example/', webhookUrl: undefined } })
@@ -147,6 +147,11 @@ describe('starting a Mollie payment', () => {
     payload.config = { routes: { api: '/backend' } }
     const { fake } = await run({ payload, props: { serverUrl: 'https://shop.example', webhookUrl: undefined } })
     assert.equal(fake.requests[0].body.webhookUrl, 'https://shop.example/backend/payments/mollie/webhook')
+  })
+
+  it('an empty webhookUrl means "not given": the derived address is used', async () => {
+    const { fake } = await run({ props: { serverUrl: 'https://shop.example', webhookUrl: '' } })
+    assert.equal(fake.requests[0].body.webhookUrl, 'https://shop.example/api/payments/mollie/webhook')
   })
 
   it('an explicit webhookUrl wins over the derived address', async () => {

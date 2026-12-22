@@ -7,6 +7,7 @@ import {
   flattenCartItems,
   minorToDecimalString,
   minorUnitDecimals,
+  publicEndpointUrl,
   TWO_DECIMALS,
 } from '@wellmade-online/payload-ecommerce-core'
 
@@ -16,22 +17,6 @@ import type { MollieAdapterArgs } from './types.js'
 import { assertPublicHttpUrl, withTransactionID } from './url.js'
 
 type AnyDoc = Record<string, any>
-
-/**
- * The webhook address derived from the shop's public address and its API route
- * (`routes.api` in the Payload config, `/api` when not set). Built per request
- * because the route lives in the running config, not in the adapter options.
- */
-export const derivedWebhookUrl = (serverUrl: string | undefined, req: PayloadRequest): string | undefined => {
-  if (!serverUrl) {
-    return undefined
-  }
-
-  const apiRoute = String(req.payload?.config?.routes?.api ?? '/api').replace(/\/+$/, '')
-  const route = apiRoute.startsWith('/') ? apiRoute : `/${apiRoute}`
-
-  return `${serverUrl.replace(/\/+$/, '')}${route}/payments/mollie/webhook`
-}
 
 export const MOLLIE_DESCRIPTION_MAX = 255
 
@@ -112,7 +97,9 @@ export const initiatePayment =
     }
 
     const webhook = assertPublicHttpUrl(
-      webhookUrl ?? derivedWebhookUrl(serverUrl, req),
+      // `||`, not `??`: `webhookUrl: process.env.X` with `X=` in the environment
+      // file is an empty string and means "not given".
+      webhookUrl || publicEndpointUrl({ path: '/payments/mollie/webhook', req, serverUrl }),
       'set `webhookUrl` on the adapter or NEXT_PUBLIC_SERVER_URL in the environment',
     )
 
@@ -130,7 +117,7 @@ export const initiatePayment =
 
     await assertCartNotPurchased({ cart, cartsSlug: carts, logPrefix: 'Mollie', req })
 
-    const items = flattenCartItems(cart.items)
+    const items = flattenCartItems(cart.items, { req, transactionsSlug })
 
     // The transaction document exists BEFORE the request to Mollie, so its id
     // can travel in the payment's metadata and in the return address, and the

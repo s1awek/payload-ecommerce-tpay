@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-23
 
 First version. Requires `payload` and `@payloadcms/plugin-ecommerce` 3.90.0 or later, 3.x.
 
@@ -32,3 +32,6 @@ First version. Requires `payload` and `@payloadcms/plugin-ecommerce` 3.90.0 or l
   webhook stays within Mollie's 15 s limit.
 - Unit tests against an in-memory fake of the Mollie API and the plugin's real `confirm-order`
   handler, and a development host with a script that drives Mollie's hosted test checkout.
+
+[Unreleased]: https://github.com/s1awek/payload-ecommerce-payments/compare/mollie-v0.1.0...HEAD
+[0.1.0]: https://github.com/s1awek/payload-ecommerce-payments/releases/tag/mollie-v0.1.0

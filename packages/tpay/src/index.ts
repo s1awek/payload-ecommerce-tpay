@@ -41,11 +41,6 @@ export const tpayAdapter = (props: TpayAdapterArgs = {}): PaymentAdapter => {
     process.env.PAYLOAD_PUBLIC_SERVER_URL,
   )
 
-  const notificationUrl = firstDefined(
-    props.notificationUrl,
-    serverUrl ? `${serverUrl.replace(/\/+$/, '')}/api/payments/${TPAY_PAYMENT_METHOD}/notifications` : undefined,
-  )
-
   if (!clientId || !clientSecret) {
     throw new Error(
       'Tpay adapter requires clientId and clientSecret (or TPAY_CLIENT_ID and TPAY_CLIENT_SECRET in the environment).',
@@ -60,14 +55,17 @@ export const tpayAdapter = (props: TpayAdapterArgs = {}): PaymentAdapter => {
     ...(props.timeoutMs === undefined ? {} : { timeoutMs: props.timeoutMs }),
   })
 
-  const resolved: TpayAdapterArgs & { client: TpayClient } = {
+  // The notification address is not fixed here: without an explicit
+  // `notificationUrl`, `initiate` derives it from `serverUrl` per request,
+  // because the API route (`routes.api`) is known only from the running config.
+  const resolved: TpayAdapterArgs & { client: TpayClient; serverUrl?: string } = {
     ...props,
     client,
     clientId,
     clientSecret,
     merchantId,
-    ...(notificationUrl ? { notificationUrl } : {}),
     sandbox,
+    ...(serverUrl ? { serverUrl } : {}),
     ...(securityCode ? { securityCode } : {}),
   }
 

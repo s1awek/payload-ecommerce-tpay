@@ -2,19 +2,90 @@ import type { PayloadRequest } from 'payload'
 
 type AnyDoc = Record<string, any>
 
+/** The part of a sanitized Payload field (`flattenedFields`) this file reads. */
+type SchemaField = {
+  blockReferences?: (AnyDoc | string)[]
+  blocks?: AnyDoc[]
+  flattenedFields?: SchemaField[]
+  name?: string
+  type: string
+}
+
+const withoutId = (row: AnyDoc): AnyDoc => {
+  const { id: _rowID, ...rest } = row
+
+  return rest
+}
+
+const isRow = (value: unknown): value is AnyDoc =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+
+/**
+ * Drops the row ids of every array and blocks field inside `value`, following the
+ * schema. The schema is what tells a row id from any other `id`: the plugin loads
+ * the cart with `depth: 2`, so a custom relationship arrives as a whole document,
+ * and a JSON field may hold any object. Those keep their ids.
+ */
+const withoutNestedRowIDs = (value: AnyDoc, fields: SchemaField[], sharedBlocks: AnyDoc): AnyDoc => {
+  const result = { ...value }
+
+  for (const field of fields) {
+    const current = field.name ? result[field.name] : undefined
+
+    if (!field.name || !current) {
+      continue
+    }
+
+    if (field.type === 'array' && Array.isArray(current)) {
+      result[field.name] = current.map((row) =>
+        isRow(row) ? withoutNestedRowIDs(withoutId(row), field.flattenedFields ?? [], sharedBlocks) : row,
+      )
+    } else if (field.type === 'blocks' && Array.isArray(current)) {
+      const blocks = [...(field.blockReferences ?? []), ...(field.blocks ?? [])].map((block) =>
+        typeof block === 'string' ? sharedBlocks[block] : block,
+      )
+
+      result[field.name] = current.map((row) =>
+        isRow(row)
+          ? withoutNestedRowIDs(
+              withoutId(row),
+              blocks.find((block) => block?.slug === row.blockType)?.flattenedFields ?? [],
+              sharedBlocks,
+            )
+          : row,
+      )
+    } else if ((field.type === 'group' || field.type === 'tab') && isRow(current)) {
+      result[field.name] = withoutNestedRowIDs(current, field.flattenedFields ?? [], sharedBlocks)
+    }
+  }
+
+  return result
+}
+
 /**
  * Flattens cart items into the shape stored on the transaction and the order.
  *
- * The cart row's own `id` is dropped. In the SQL adapters an array row id is the
+ * The cart row's own `id` is dropped, and so are the row ids of any list a shop
+ * added inside a cart item (personalisations, options): pass `schema` for that. In the SQL adapters an array row id is the
  * primary key of the array table (`transactions_items.id`), so a transaction that
  * reuses the cart's row ids can be written once per cart: the second payment from
  * the same cart (after a failed, canceled, expired or abandoned first one) failed
  * with `UNIQUE constraint failed: transactions_items.id` and left an empty pending
  * transaction behind (acceptance run 21.12.2026, SQLite, plugin 3.90.0-3.97.0).
- * Payload gives every new row a fresh id.
+ * Payload gives every new row a fresh id. A list inside an item has its own table
+ * and failed the same way (`transactions_items_customizations.id`, acceptance run
+ * 22.12.2026).
  */
-export const flattenCartItems = (items: AnyDoc[]): AnyDoc[] =>
-  items.map((item) => {
+export const flattenCartItems = (
+  items: AnyDoc[],
+  schema?: { req: PayloadRequest; transactionsSlug: string },
+): AnyDoc[] => {
+  const payload = schema?.req.payload as AnyDoc | undefined
+  const transactionFields: SchemaField[] =
+    payload?.collections?.[schema?.transactionsSlug ?? '']?.config?.flattenedFields ?? []
+  const itemFields = transactionFields.find((field) => field.name === 'items')?.flattenedFields ?? []
+
+  return items.map((item) => {
     const productID = typeof item.product === 'object' ? item.product?.id : item.product
     const variantID = item.variant
       ? typeof item.variant === 'object'
@@ -22,15 +93,16 @@ export const flattenCartItems = (items: AnyDoc[]): AnyDoc[] =>
         : item.variant
       : undefined
 
-    const { id: _rowID, product: _product, variant: _variant, ...customProperties } = item
+    const { product: _product, variant: _variant, ...customProperties } = withoutId(item)
 
     return {
-      ...customProperties,
+      ...withoutNestedRowIDs(customProperties, itemFields, payload?.blocks ?? {}),
       product: productID,
       quantity: item.quantity,
       ...(variantID ? { variant: variantID } : {}),
     }
   })
+}
 
 /**
  * Refuses a cart that has already been paid for.
