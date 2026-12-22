@@ -175,6 +175,23 @@ story was clicked through in headless Chromium, and the result was read from the
 - After a refused BLIK attempt, "Previous page" left the payment `open` at Mollie and `pending` in the shop. The buyer
   could pay again from the same cart at once.
 
+## Euro methods, 22.12.2026
+
+Test mode on the development host (Payload 3.96.0, SQLite), a guest cart with one unit at 49.00 EUR, Mollie's own
+webhook over a tunnel. Scenarios in [`e2e-run.mjs`](../packages/mollie/dev/e2e-run.mjs).
+
+| Method | Order of arrival | Buyer's return | Webhook | Transaction | Orders | Stock |
+|---|---|---|---|---|---|---|
+| iDEAL (Mollie shows "iDEAL \| Wero" and asks for a bank) | webhook first | 200 `Order already confirmed` | 200 | `succeeded` | 1 | 5, 4 |
+| Bancontact | return first | 200 `Order confirmed successfully` | 200 | `succeeded` | 1 | 5, 4 |
+| Bank transfer | as they came | 200 `Order confirmed successfully` | 200 | `succeeded` | 1 | 5, 4 |
+| Bank transfer, left open first, paid later | as they came | 200 `Order confirmed successfully` | 200 | `pending`, no order and stock 5 while open, then `succeeded` | 1 | 5, 4 |
+
+- An open bank transfer expires after 14 days (`expiresAt`).
+- Until any method is switched on for the website profile, a test key gets Mollie's most popular methods (cards, BLIK and
+  Przelewy24 in our case). Switching on the first one replaced that set, and switching the three off again (HTTP 204, twice)
+  did not bring it back: the test key kept listing them.
+
 ## Not covered by the first run
 
 - Refunds and chargebacks: covered by unit tests only; Mollie's test mode would need a refund

@@ -14,12 +14,13 @@ Strona Mollie pokazuje kupującemu wszystkie metody włączone na Twoim koncie M
 
 | | Metody |
 | --- | --- |
-| Opłacone od początku do końca w trybie testowym Mollie | karty, BLIK, Przelewy24 |
-| Ten sam przebieg, jeszcze przez nas nieopłacone | iDEAL, Wero, Bancontact, PayPal, Apple Pay, Google Pay, przelew SEPA, EPS, KBC/CBC, Belfius, Pay by Bank, MyBank, TWINT, Swish, MB WAY, Multibanco, Satispay, karty podarunkowe |
+| Opłacone od początku do końca w trybie testowym Mollie | karty, BLIK, Przelewy24, iDEAL (razem z Wero), Bancontact, przelew SEPA |
+| Ten sam przebieg, jeszcze przez nas nieopłacone | PayPal, Apple Pay, Google Pay, EPS, KBC/CBC, Belfius, Pay by Bank, MyBank, TWINT, Swish, MB WAY, Multibanco, Satispay, karty podarunkowe |
 | Jeszcze nieobsługiwane | Klarna, Billie, Riverty, Billink i vouchery: Mollie przyjmuje je tylko z listą pozycji zamówienia, której ten adapter nie wysyła |
 
 - **Decyduje waluta.** Sklep w PLN dostaje karty, BLIK, Przelewy24 i PayPal; iDEAL, Bancontact i większość pozostałych wymaga EUR, TWINT CHF, a Swish SEK.
-- **Przelew bankowy trwa kilka dni.** Kupujący wraca z płatnością jeszcze otwartą, transakcja zostaje `pending`, a zamówienie powstaje, gdy pieniądze dotrą i Mollie wywoła webhook. Napisz o tym kupującemu na stronie powrotu.
+- **Przelew bankowy trwa kilka dni.** Płatność jest w Mollie otwarta przez dwa tygodnie, a transakcja zostaje `pending`; zamówienie powstaje, gdy pieniądze dotrą. Kupujący, który wróci wcześniej, powinien przeczytać na stronie powrotu, że sklep czeka na przelew.
+- **Tryb testowy zaczyna od zestawu domyślnego.** Dopóki na profilu strony nie włączono żadnej metody, klucz testowy pokazuje najpopularniejsze metody Mollie. Pierwsza włączona metoda zastępuje ten zestaw, więc włącz wszystkie, które chcesz sprawdzić.
 
 ## Wymagania
 

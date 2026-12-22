@@ -37,6 +37,10 @@ const SCENARIOS = [
   { method: 'Card', name: 'card-paid-return-first', order: 'return-first', status: 'paid' },
   { method: 'Blik', name: 'blik-paid', status: 'paid' },
   { method: 'Przelewy24', name: 'p24-paid-together', order: 'together', status: 'paid' },
+  // Euro methods: they have to be switched on in the Mollie account first.
+  { bank: 'ING', currency: 'EUR', method: 'iDEAL | Wero', name: 'ideal-paid-webhook-first', order: 'webhook-first', status: 'paid' },
+  { currency: 'EUR', method: 'Bancontact', name: 'bancontact-paid-return-first', order: 'return-first', status: 'paid' },
+  { currency: 'EUR', method: 'Bank transfer', name: 'banktransfer-paid', status: 'paid' },
   { hostMethod: 'blik', method: 'Blik', name: 'blik-canceled-return-first', order: 'return-first', status: 'canceled' },
   { hostMethod: 'blik', method: 'Blik', name: 'blik-failed-webhook-first', order: 'webhook-first', status: 'failed' },
   { hostMethod: 'blik', method: 'Blik', name: 'blik-expired', status: 'expired' },
@@ -80,7 +84,7 @@ const fillCard = async (page) => {
 
 const run = async (browser, scenario) => {
   const result = { method: scenario.method, name: scenario.name, order: scenario.order ?? 'as they come', status: scenario.status }
-  const seeded = (await api('POST', '/dev/seed', { currency: 'PLN', inventory: 5, price: 4900 })).body
+  const seeded = (await api('POST', '/dev/seed', { currency: scenario.currency ?? 'PLN', inventory: 5, price: 4900 })).body
   const before = await api('POST', '/api/payments/mollie/initiate', {
     cartID: seeded.cartID,
     customerEmail: 'buyer@example.invalid',
@@ -106,6 +110,12 @@ const run = async (browser, scenario) => {
   await shot(page, scenario.name, '1-methods')
   if (!scenario.hostMethod) {
     await page.getByText(scenario.method, { exact: true }).click()
+    await page.waitForLoadState('networkidle')
+  }
+
+  // iDEAL asks for the buyer's bank first.
+  if (scenario.bank) {
+    await page.getByText(scenario.bank, { exact: true }).click()
     await page.waitForLoadState('networkidle')
   }
 
