@@ -9,6 +9,11 @@ Payment adapters for [`@payloadcms/plugin-ecommerce`](https://www.npmjs.com/pack
 | [`@wellmade-online/payload-ecommerce-mollie`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-mollie) | Mollie: cards, BLIK, Przelewy24, iDEAL and the other Mollie methods | [README](packages/mollie/README.md), [po polsku](packages/mollie/README.pl.md) |
 | [`@wellmade-online/payload-ecommerce-core`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-core) | Shared core the adapters depend on; installed with them | [README](packages/core/README.md) |
 
+**Tpay, 23 December 2026:** version 0.1.0 does not work with plugin 3.90 and later (a buyer who has paid gets an
+HTTP 500 and no stock is taken). Version 0.2.0 fixes that, but no payment in the Tpay sandbox has confirmed it yet,
+because the sandbox has refused the requests of this project since 18 December 2026. Details in the
+[package README](packages/tpay/README.md).
+
 The core settles a payment with the same compare-and-set the plugin uses, confirms the buyer's return with the
 provider before calling the plugin's `finalizeOrder`, and adds a read-only status endpoint, so one payment gives
 exactly one order whichever arrives first: the provider's notification or the buyer. How the plugin's

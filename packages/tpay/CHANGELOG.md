@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Requires `payload` and `@payloadcms/plugin-ecommerce` **3.90.0 or later**. A shop on 3.83 to
 3.89 stays on 0.1.0.
 
+**Not confirmed in the Tpay sandbox yet.** The sandbox has refused the requests of this project
+(HTTP 403) since 18 December 2026, which has been reported to Tpay. This version has been checked
+against a local fake of the Tpay API; make a test payment on your own account before you take
+real orders.
+
 ### Breaking
 
 - Peer dependencies are now `>=3.90.0 <4.0.0`. Plugin 3.90.0 changed the `confirmOrder`
@@ -39,6 +44,10 @@ Requires `payload` and `@payloadcms/plugin-ecommerce` **3.90.0 or later**. A sho
 - The notification and the buyer's return can no longer both create an order. Settlement is the
   plugin's own compare-and-set on the transaction (`pending` to `processing` in one conditional
   write), mirrored for the paths that do not go through `confirm-order`.
+- A buyer can buy again. The plugin keeps using the same cart after a purchase, with `purchasedAt`
+  still set, and 0.1.0 refused every payment from such a cart, so the second purchase of the same
+  buyer ended in `Cart ... was already paid for`. Now only products that were in the cart when it
+  was paid for are refused (found and checked in Payload's own ecommerce template, plugin 3.97.0).
 - A second payment from the same cart (after a failed, canceled or abandoned first one) works on
   the SQL database adapters. The transaction copied the cart rows' own `id`s, which are primary
   keys of the transaction items table, so the second `initiate` failed with a unique constraint
