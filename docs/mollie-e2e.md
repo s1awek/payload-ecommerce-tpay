@@ -148,6 +148,33 @@ same three requests as the published 0.1.0 (compared on a fake API).
 
 Not covered: MongoDB, live mode, Next.js with `trailingSlash`, the admin panel in a browser.
 
+## In Payload's own ecommerce template, 22.12.2026
+
+The first run inside a real Next.js shop: the template from `create-payload-app@3.97.0 -t ecommerce` (Next.js 16.4.6,
+Turbopack production build, SQLite), Stripe replaced with this repository's three packed packages, prices in PLN. Mollie
+in test mode with its webhook delivered over a tunnel, Tpay against a local fake of its API and payment page. Every
+story was clicked through in headless Chromium, and the result was read from the shop's database.
+
+| Story | Mollie | Tpay |
+|---|---|---|
+| A guest pays and comes back | one order, stock one lower | the same; also BLIK typed in the shop, a wrong code first |
+| A signed in customer pays and comes back | one order | one order |
+| Paid, the buyer never comes back | one order, from the webhook alone | one order, from the notification alone |
+| Refused | no order, then paid from the same cart: one order | no order, transaction `failed` |
+| The same buyer buys twice in a row | signed in: two orders | signed in: two orders; a guest, once with each provider: two orders |
+| Paid without coming back, then "pay" again for the same cart | - | refused, also with one more unit added; paid for after the cart was emptied and filled again |
+
+- **Found and fixed: the second purchase was refused.** The plugin keeps using the same cart after a purchase, with
+  `purchasedAt` still set (`clearCart` only empties `items`), and `assertCartNotPurchased` refused every cart with that
+  flag: `initiate` answered 500 to every later purchase of the same buyer, with both adapters, and in the published Tpay
+  0.1.0 as well. The earlier runs missed it because each payment there had a fresh cart. The core now refuses only when
+  the cart still holds a row that was in it when it was paid for, judged by the time in the row's ObjectId. Payload
+  3.90.0, 3.96.0 and 3.97.0 all generate array row ids that way.
+- The production build passes with the packages imported on the server and in the browser; the Mollie key and the
+  adapters' server code are not in the files sent to the browser.
+- After a refused BLIK attempt, "Previous page" left the payment `open` at Mollie and `pending` in the shop. The buyer
+  could pay again from the same cart at once.
+
 ## Not covered by the first run
 
 - Refunds and chargebacks: covered by unit tests only; Mollie's test mode would need a refund

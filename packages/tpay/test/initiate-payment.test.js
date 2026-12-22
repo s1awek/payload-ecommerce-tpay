@@ -352,6 +352,33 @@ describe('a cart that has already been paid for cannot start another payment', (
     assert.equal(calls.length, 0)
   })
 
+  it("the buyer's next purchase from the same cart goes through: the plugin empties it and keeps purchasedAt", async () => {
+    const payload = new PayloadStub()
+    // The first four bytes of the row id are the time the row was added.
+    const addedAt = (iso) => Math.floor(Date.parse(iso) / 1000).toString(16) + '1234567890abcdef'
+
+    payload.seed('carts', {
+      id: 'carts-1',
+      items: [{ id: addedAt('2026-09-14T10:05:00.000Z'), product: 'p1', quantity: 1 }],
+      purchasedAt: '2026-09-14T10:00:00.000Z',
+    })
+    const { calls, client } = fakeClient()
+
+    const handler = initiatePayment({
+      client,
+      notificationUrl: 'https://shop.example/api/payments/tpay/notifications',
+    })
+
+    await handler({
+      data: { billingAddress, cart, currency: 'PLN', customerEmail: 'anna@example.pl' },
+      req: makeReq(payload),
+      transactionsSlug: 'transactions',
+    })
+
+    assert.equal(calls.length, 1)
+    assert.equal(payload.docs('transactions').length, 1)
+  })
+
   it('known-good: a cart with no purchase behind it goes through', async () => {
     const payload = new PayloadStub()
     payload.seed('carts', { id: 'carts-1' })

@@ -117,6 +117,23 @@ describe('starting a Mollie payment', () => {
     assert.equal(payload.docs('transactions').length, 0)
   })
 
+  it("takes the buyer's next purchase from the same cart: the plugin empties it and keeps purchasedAt", async () => {
+    const fake = new MollieFake()
+    const payload = new PayloadStub()
+    // The first four bytes of the row id are the time the row was added.
+    const addedAt = (iso) => Math.floor(Date.parse(iso) / 1000).toString(16) + '1234567890abcdef'
+
+    payload.seed('carts', {
+      id: 'carts-1',
+      items: [{ id: addedAt('2026-12-18T10:05:00Z'), product: 'p1', quantity: 1 }],
+      purchasedAt: '2026-12-18T10:00:00Z',
+    })
+
+    await run({ fake, payload })
+    assert.equal(fake.requests.filter((r) => r.method === 'POST').length, 1)
+    assert.equal(payload.docs('transactions').length, 1)
+  })
+
   it('refuses to start without a webhook address, and says what to set', async () => {
     await refuses({ props: { webhookUrl: undefined } }, /set `webhookUrl` on the adapter or NEXT_PUBLIC_SERVER_URL/)
   })

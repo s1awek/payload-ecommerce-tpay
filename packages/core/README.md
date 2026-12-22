@@ -15,7 +15,7 @@ Everything here is independent of the payment provider:
 - `confirmWithPlugin` handles the buyer's return: it verifies the payment with the provider, then calls the plugin's `finalizeOrder` exactly once.
 - `transactionStatusEndpoint` is a read-only status endpoint the checkout can poll.
 - `assertTransactionAccess` decides who may touch a payment: its logged in owner, or whoever holds the secret of the cart it was made from.
-- `assertCartNotPurchased` refuses a cart that has already been paid for.
+- `assertCartNotPurchased` refuses a cart that still holds products it has already been paid for. The plugin keeps using the same cart after a purchase, so products added later are let through.
 - Amounts move between minor units and decimal strings without floating point, and a currency without two decimal places is refused instead of being scaled wrongly.
 
 Why adapters need this since 3.90: [the `confirmOrder` contract and what changed](https://github.com/s1awek/payload-ecommerce-payments/blob/master/docs/plugin-ecommerce-contract.md).

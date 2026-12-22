@@ -5,6 +5,7 @@ import {
   AdapterError,
   apiAmountToMinor,
   assertAmountMatches,
+  assertCartNotPurchased,
   assertTransactionAccess,
   buildOrderData,
   confirmWithPlugin,
@@ -438,6 +439,56 @@ describe('assertTransactionAccess', () => {
 
     await assertTransactionAccess({ cartsSlug: 'carts', req: makeReq(payload, { user: { id: 'users-7' } }), transaction })
   })
+})
+
+describe('assertCartNotPurchased', () => {
+  const PURCHASED_AT = '2026-12-22T14:38:49.462Z'
+  const rowAt = (iso, tail = '1234567890abcdef') => ({
+    id: Math.floor(Date.parse(iso) / 1000).toString(16).padStart(8, '0') + tail,
+    product: 'p1',
+    quantity: 1,
+  })
+  const check = (items, { purchasedAt = PURCHASED_AT } = {}) => {
+    const payload = new PayloadStub()
+    payload.seed('carts', { id: 'carts-1', items, purchasedAt })
+
+    // The shape the plugin hands over: no `purchasedAt` on the object.
+    return assertCartNotPurchased({ cart: { id: 'carts-1', items }, cartsSlug: 'carts', req: makeReq(payload) })
+  }
+  const paidRow = rowAt('2026-12-22T14:37:05.000Z')
+  const newRow = rowAt('2026-12-22T14:40:12.000Z')
+
+  it('refuses the products that were paid for, still in the cart', () =>
+    assert.rejects(check([paidRow]), /already paid for/))
+
+  it('lets the next purchase through: the plugin empties the cart and keeps using it', () =>
+    check([newRow, rowAt('2026-12-23T09:00:00.000Z', 'fedcba0987654321')]))
+
+  it('refuses a new product added next to a paid one', () =>
+    assert.rejects(check([newRow, paidRow]), /already paid for/))
+
+  it('refuses a paid row whose quantity was raised afterwards: the row keeps its id', () =>
+    assert.rejects(check([{ ...paidRow, quantity: 3 }]), /already paid for/))
+
+  it('counts a row from the second of the purchase as new, and one from the second before as paid', async () => {
+    await check([rowAt('2026-12-22T14:38:49.000Z')])
+    await assert.rejects(check([rowAt('2026-12-22T14:38:48.999Z')]), /already paid for/)
+  })
+
+  it('treats a row whose id carries no time as paid', async () => {
+    await assert.rejects(check([{ ...newRow, id: 'row-1' }]), /already paid for/)
+    await assert.rejects(check([{ ...newRow, id: 17 }]), /already paid for/)
+    await assert.rejects(check([{ product: 'p1', quantity: 1 }]), /already paid for/)
+    await assert.rejects(check([{ ...newRow, id: '9f1c2d3e-0000-4000-8000-1234567890ab' }]), /already paid for/)
+  })
+
+  it('refuses when there is nothing to judge by', async () => {
+    await assert.rejects(check([]), /already paid for/)
+    await assert.rejects(check(undefined), /already paid for/)
+    await assert.rejects(check([newRow], { purchasedAt: 'not a date' }), /already paid for/)
+  })
+
+  it('never looks at the rows of a cart that was not paid for', () => check([paidRow], { purchasedAt: null }))
 })
 
 describe('amounts and currencies', () => {

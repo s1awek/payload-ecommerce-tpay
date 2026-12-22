@@ -104,14 +104,51 @@ export const flattenCartItems = (
   })
 }
 
+/** Second at which a cart row was created, read from its ObjectId; undefined for any other id. */
+const rowCreatedAt = (row: AnyDoc): number | undefined =>
+  typeof row?.id === 'string' && /^[0-9a-f]{24}$/i.test(row.id)
+    ? Number.parseInt(row.id.slice(0, 8), 16)
+    : undefined
+
 /**
- * Refuses a cart that has already been paid for.
+ * True when the cart holds nothing that was in it at the moment it was paid for.
+ * Compared in whole seconds, the precision of an ObjectId. A row from the very
+ * second of the purchase counts as new: nobody adds a product and gets a payment
+ * for it settled within one second.
+ */
+const holdsOnlyNewRows = (cart: AnyDoc): boolean => {
+  const items: unknown = cart.items
+  const purchasedAt = Math.floor(Date.parse(String(cart.purchasedAt)) / 1000)
+
+  if (!Array.isArray(items) || items.length === 0 || Number.isNaN(purchasedAt)) {
+    return false
+  }
+
+  return items.every((row) => {
+    const createdAt = isRow(row) ? rowCreatedAt(row) : undefined
+
+    return createdAt !== undefined && createdAt >= purchasedAt
+  })
+}
+
+/**
+ * Refuses to take money again for goods this cart has already been paid for.
  *
  * `purchasedAt` is written by whoever closed the order (the plugin's own
- * `confirm-order` settlement, `settleTransaction` here), and a cart carrying it has
- * goods behind it that are already sold. Starting a second payment from the
- * same cart takes money for them twice, and the customer has no way of telling
- * the two checkouts apart.
+ * `confirm-order` settlement, `settleTransaction` here). A buyer who paid and never
+ * came back to the shop still has the paid products in the cart, and starting a
+ * second payment from it takes money for them twice.
+ *
+ * The flag alone does not say that. The plugin never replaces a cart after a
+ * purchase and never clears `purchasedAt`: its `clearCart` empties `items`, and the
+ * same cart, with the flag of the previous purchase, carries the next one. Refusing
+ * every flagged cart therefore refused every later purchase of the same buyer
+ * (found 22.12.2026 in Payload's own ecommerce template, plugin 3.97.0). What
+ * decides is whether a row was already there when the cart was paid for: Payload
+ * gives every array row an ObjectId when it is added, and the first four bytes of
+ * an ObjectId are the time it was made. Raising the quantity of a row keeps its id,
+ * so a paid row stays a paid row. A row whose id carries no time cannot be judged
+ * and is treated as paid.
  *
  * The flag has to be read from the database rather than trusted to be on the
  * object handed in: the plugin's `initiate-payment` endpoint loads the cart with
@@ -133,14 +170,16 @@ export const assertCartNotPurchased = async (args: {
 }): Promise<void> => {
   const { cart, cartsSlug, logPrefix = 'Payment', req } = args
 
-  const refuse = (purchasedAt: unknown): never => {
-    throw new Error(
-      `Cart ${String(cart?.id)} was already paid for (purchasedAt: ${String(purchasedAt)}). Create a new cart instead of paying for this one twice.`,
-    )
+  const refusePaidRows = (paid: AnyDoc): void => {
+    if (paid.purchasedAt && !holdsOnlyNewRows(paid)) {
+      throw new Error(
+        `Cart ${String(cart?.id)} was already paid for (purchasedAt: ${String(paid.purchasedAt)}) and still holds products from that purchase. Empty the cart and add the products again instead of paying for them twice.`,
+      )
+    }
   }
 
   if (cart?.purchasedAt) {
-    refuse(cart.purchasedAt)
+    refusePaidRows(cart)
   }
 
   if (!cart?.id) {
@@ -156,7 +195,7 @@ export const assertCartNotPurchased = async (args: {
       depth: 0,
       overrideAccess: true,
       req,
-      select: { purchasedAt: true },
+      select: { items: true, purchasedAt: true },
     })) as AnyDoc | undefined
   } catch (error) {
     req.payload.logger.warn({
@@ -167,7 +206,7 @@ export const assertCartNotPurchased = async (args: {
     return
   }
 
-  if (stored?.purchasedAt) {
-    refuse(stored.purchasedAt)
+  if (stored) {
+    refusePaidRows(stored)
   }
 }
