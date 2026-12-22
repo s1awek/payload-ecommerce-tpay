@@ -1,12 +1,25 @@
 # @wellmade-online/payload-ecommerce-mollie
 
-Mollie payment adapter for [`@payloadcms/plugin-ecommerce`](https://payloadcms.com). Gives a Payload CMS 3 shop the payment methods of a [Mollie](https://www.mollie.com) account (cards, BLIK, Przelewy24, iDEAL, Bancontact and whatever else the account has switched on) through Mollie's hosted checkout.
+Mollie payment adapter for [`@payloadcms/plugin-ecommerce`](https://payloadcms.com). Gives a Payload CMS 3 shop the payment methods of a [Mollie](https://www.mollie.com) account (cards, BLIK, Przelewy24, iDEAL, Bancontact, PayPal, bank transfer and [more](#payment-methods)) through Mollie's hosted checkout.
 
 Mollie is a trademark of Mollie B.V. This is a community package, not an official Mollie product, and it is not affiliated with or endorsed by Mollie B.V.
 
 Written for the plugin's official `PaymentAdapter` contract, so it plugs in exactly where the built-in Stripe adapter would.
 
 *Dokumentacja po polsku: [README.pl.md](./README.pl.md).*
+
+## Payment methods
+
+Mollie's page shows the buyer every method your Mollie account has switched on for the currency and the amount. A method is switched on in the Mollie dashboard; nothing changes in the shop. The buyer pays on Mollie's page, and the adapter reads only the status, the amount and the currency of the payment, the same way for every method.
+
+| | Methods |
+| --- | --- |
+| Paid end to end in Mollie's test mode | cards, BLIK, Przelewy24 |
+| The same flow, not yet paid by us | iDEAL, Wero, Bancontact, PayPal, Apple Pay, Google Pay, SEPA bank transfer, EPS, KBC/CBC, Belfius, Pay by Bank, MyBank, TWINT, Swish, MB WAY, Multibanco, Satispay, gift cards |
+| Not supported yet | Klarna, Billie, Riverty, Billink and vouchers: Mollie accepts them only with the order lines, which this adapter does not send |
+
+- **The currency decides.** A shop charging PLN gets cards, BLIK, Przelewy24 and PayPal; iDEAL, Bancontact and most of the others need EUR, TWINT needs CHF and Swish SEK.
+- **A bank transfer takes days.** The buyer comes back with the payment still open, the transaction stays `pending`, and the order is created when the money arrives and Mollie calls the webhook. Tell the buyer that on the return page.
 
 ## Requirements
 
@@ -177,7 +190,7 @@ Payload stores money in minor units (integer cents), Mollie takes and returns a 
 - **A refund changes the transaction, not the order.** A payment refunded or charged back in full sets the transaction to `refunded` and leaves the order as it was. Partial refunds change nothing. Refunds themselves are made in the Mollie dashboard; this package does not create them.
 - **The claim on a transaction bypasses collection hooks**, exactly as the plugin's own claim does: hooks on `transactions` see the final update to `succeeded`, not the move to `processing`.
 - **The order is built from the transaction, not from the cart.** Items, amount, currency and the shipping address come from the snapshot taken when the payment started.
-- **Not implemented:** the Orders API (Klarna and other pay later methods that need order lines), manual capture (an `authorized` payment stays `pending`), recurring payments and mandates, Mollie Connect and organization access tokens, the signed "next generation" webhooks, and refunds through the API.
+- **Not implemented:** order lines, and with them Klarna, Billie, Riverty, Billink and vouchers (see [Payment methods](#payment-methods)), the Orders API, manual capture (an `authorized` payment stays `pending`), recurring payments and mandates, Mollie Connect and organization access tokens, the signed "next generation" webhooks, and refunds through the API.
 
 ## Development
 

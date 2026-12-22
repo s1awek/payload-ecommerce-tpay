@@ -1,12 +1,25 @@
 # @wellmade-online/payload-ecommerce-mollie
 
-Adapter płatności Mollie dla [`@payloadcms/plugin-ecommerce`](https://payloadcms.com). Daje sklepowi na Payload CMS 3 metody płatności z konta [Mollie](https://www.mollie.com) (karty, BLIK, Przelewy24, iDEAL, Bancontact i wszystko inne, co jest włączone na koncie) przez stronę płatności hostowaną przez Mollie.
+Adapter płatności Mollie dla [`@payloadcms/plugin-ecommerce`](https://payloadcms.com). Daje sklepowi na Payload CMS 3 metody płatności z konta [Mollie](https://www.mollie.com) (karty, BLIK, Przelewy24, iDEAL, Bancontact, PayPal, przelew bankowy i [kolejne](#metody-płatności)) przez stronę płatności hostowaną przez Mollie.
 
 Mollie jest znakiem towarowym Mollie B.V. To pakiet społecznościowy, a nie oficjalny produkt Mollie; nie jest powiązany z Mollie B.V. ani przez nią wspierany.
 
 Napisany pod oficjalny kontrakt `PaymentAdapter` wtyczki, więc wpina się dokładnie tam, gdzie wbudowany adapter Stripe.
 
 *English documentation: [README.md](./README.md).*
+
+## Metody płatności
+
+Strona Mollie pokazuje kupującemu wszystkie metody włączone na Twoim koncie Mollie dla danej waluty i kwoty. Metodę włącza się w panelu Mollie, w sklepie nic się nie zmienia. Kupujący płaci na stronie Mollie, a adapter odczytuje tylko status, kwotę i walutę płatności, dla każdej metody tak samo.
+
+| | Metody |
+| --- | --- |
+| Opłacone od początku do końca w trybie testowym Mollie | karty, BLIK, Przelewy24 |
+| Ten sam przebieg, jeszcze przez nas nieopłacone | iDEAL, Wero, Bancontact, PayPal, Apple Pay, Google Pay, przelew SEPA, EPS, KBC/CBC, Belfius, Pay by Bank, MyBank, TWINT, Swish, MB WAY, Multibanco, Satispay, karty podarunkowe |
+| Jeszcze nieobsługiwane | Klarna, Billie, Riverty, Billink i vouchery: Mollie przyjmuje je tylko z listą pozycji zamówienia, której ten adapter nie wysyła |
+
+- **Decyduje waluta.** Sklep w PLN dostaje karty, BLIK, Przelewy24 i PayPal; iDEAL, Bancontact i większość pozostałych wymaga EUR, TWINT CHF, a Swish SEK.
+- **Przelew bankowy trwa kilka dni.** Kupujący wraca z płatnością jeszcze otwartą, transakcja zostaje `pending`, a zamówienie powstaje, gdy pieniądze dotrą i Mollie wywoła webhook. Napisz o tym kupującemu na stronie powrotu.
 
 ## Wymagania
 
@@ -177,7 +190,7 @@ Payload trzyma pieniądze w jednostkach podrzędnych (całkowite grosze), Mollie
 - **Zwrot zmienia transakcję, nie zamówienie.** Płatność zwrócona albo obciążona zwrotnie w całości ustawia transakcję na `refunded` i zostawia zamówienie bez zmian. Zwroty częściowe niczego nie zmieniają. Same zwroty robi się w panelu Mollie; ten pakiet ich nie tworzy.
 - **Zajęcie transakcji omija hooki kolekcji**, dokładnie jak zajęcie wykonywane przez samą wtyczkę: hooki na `transactions` widzą końcową zmianę na `succeeded`, nie przejście na `processing`.
 - **Zamówienie powstaje z transakcji, nie z koszyka.** Pozycje, kwota, waluta i adres dostawy pochodzą z migawki z chwili startu płatności.
-- **Nie zaimplementowano:** Orders API (Klarna i inne metody „kup teraz, zapłać później”, które wymagają pozycji zamówienia), ręcznego przechwycenia (płatność `authorized` zostaje `pending`), płatności cyklicznych i mandatów, Mollie Connect i tokenów dostępu organizacji, podpisanych webhooków „next generation” ani zwrotów przez API.
+- **Nie zaimplementowano:** listy pozycji zamówienia, a z nią Klarny, Billie, Riverty, Billink i voucherów (patrz [Metody płatności](#metody-płatności)), Orders API, ręcznego przechwycenia (płatność `authorized` zostaje `pending`), płatności cyklicznych i mandatów, Mollie Connect i tokenów dostępu organizacji, podpisanych webhooków „next generation” ani zwrotów przez API.
 
 ## Development
 
