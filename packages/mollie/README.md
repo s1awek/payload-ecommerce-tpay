@@ -6,7 +6,7 @@ Mollie is a trademark of Mollie B.V. This is a community package, not an officia
 
 Written for the plugin's official `PaymentAdapter` contract, so it plugs in exactly where the built-in Stripe adapter would.
 
-*Dokumentacja po polsku: [README.pl.md](./README.pl.md).*
+*Dokumentacja po polsku: [docs/README.pl.md](./docs/README.pl.md).*
 
 ## Payment methods
 

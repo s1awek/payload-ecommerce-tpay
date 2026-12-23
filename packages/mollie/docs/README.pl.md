@@ -6,7 +6,7 @@ Mollie jest znakiem towarowym Mollie B.V. To pakiet społecznościowy, a nie ofi
 
 Napisany pod oficjalny kontrakt `PaymentAdapter` wtyczki, więc wpina się dokładnie tam, gdzie wbudowany adapter Stripe.
 
-*English documentation: [README.md](./README.md).*
+*English documentation: [README.md](../README.md).*
 
 ## Metody płatności
 
@@ -201,7 +201,7 @@ npm install
 npm test     # buduje, potem uruchamia testy
 ```
 
-Testy działają offline na atrapie API Mollie w pamięci, atrapie Payload i prawdziwym handlerze `confirm-order` wtyczki: konto Mollie nie jest potrzebne. [`dev/`](dev/README.md) zawiera prawdziwą instancję Payload z wtyczką i tym adapterem oraz skrypt, który przeprowadził płatności na testowej stronie Mollie do pomiarów opisanych wyżej.
+Testy działają offline na atrapie API Mollie w pamięci, atrapie Payload i prawdziwym handlerze `confirm-order` wtyczki: konto Mollie nie jest potrzebne. [`dev/`](../dev/README.md) zawiera prawdziwą instancję Payload z wtyczką i tym adapterem oraz skrypt, który przeprowadził płatności na testowej stronie Mollie do pomiarów opisanych wyżej.
 
 ## Autor: Wellmade
 
@@ -211,4 +211,4 @@ Braki są wymienione w sekcji Znane ograniczenia; zgłoszenia i pull requesty s�
 
 ## Licencja
 
-MIT, zobacz [LICENSE](./LICENSE). Copyright (c) 2026 Wellmade.
+MIT, zobacz [LICENSE](../LICENSE). Copyright (c) 2026 Wellmade.

@@ -1,6 +1,6 @@
 {
   "name": "@wellmade-online/payload-ecommerce-mollie",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Mollie payment adapter for @payloadcms/plugin-ecommerce: cards, BLIK, Przelewy24, iDEAL, Bancontact, PayPal, bank transfer and more on Mollie's hosted checkout, for shops built on Payload CMS 3.",
   "keywords": [
     "payload",
@@ -43,7 +43,7 @@
   "files": [
     "dist",
     "README.md",
-    "README.pl.md",
+    "docs",
     "CHANGELOG.md",
     "LICENSE"
   ],

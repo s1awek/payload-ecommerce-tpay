@@ -1,21 +1,21 @@
 # @wellmade-online/payload-ecommerce-tpay
 
 [![npm](https://img.shields.io/npm/v/@wellmade-online/payload-ecommerce-tpay.svg)](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-tpay)
-[![license](https://img.shields.io/npm/l/@wellmade-online/payload-ecommerce-tpay.svg)](./LICENSE)
+[![license](https://img.shields.io/npm/l/@wellmade-online/payload-ecommerce-tpay.svg)](../LICENSE)
 [![node](https://img.shields.io/node/v/@wellmade-online/payload-ecommerce-tpay.svg)](https://nodejs.org)
 
 Adapter płatności Tpay dla [`@payloadcms/plugin-ecommerce`](https://payloadcms.com). Daje sklepowi na Payload CMS 3 metody płatności, z których realnie korzystają polscy klienci: BLIK, przelewy online (pay-by-link) i karty, na jednym koncie [Tpay](https://tpay.com).
 
 Napisany pod oficjalny kontrakt `PaymentAdapter` z wtyczki, więc wpina się dokładnie tam, gdzie wbudowany adapter Stripe.
 
-*Documentation in English: [README.md](./README.md).*
+*Documentation in English: [README.md](../README.md).*
 
 > **Przeczytaj najpierw (23 grudnia 2026)**
 >
-> - **Wersja 0.1.0 nie działa z wtyczką 3.90 i nowszą.** Wtyczka zmieniła sposób domykania zamówienia, więc kupujący, który zapłacił, widzi błąd (HTTP 500), a stan magazynowy zostaje nietknięty. Na wtyczce 3.90 i nowszej użyj wersji 0.2.0.
+> - **Wersja 0.1.0 nie działa z wtyczką 3.90 i nowszą.** Wtyczka zmieniła sposób domykania zamówienia, więc kupujący, który zapłacił, widzi błąd (HTTP 500), a stan magazynowy zostaje nietknięty. Na wtyczce 3.90 i nowszej użyj wersji 0.2.0 albo nowszej.
 > - **Wersja 0.2.0 to naprawia, ale nie potwierdziła jej jeszcze płatność w sandboksie Tpay.** Od 18 grudnia 2026 sandbox odrzuca zapytania tego projektu (HTTP 403), sprawa jest zgłoszona do Tpay. Wersja 0.2.0 jest sprawdzona na wtyczce 3.96.0 i 3.97.0 z lokalną atrapą API Tpay. Zanim przyjmiesz prawdziwe zamówienia, zrób płatność testową na własnym koncie.
 >
-> Wynik próby w sandboksie pojawi się w [tym pliku na GitHubie](https://github.com/s1awek/payload-ecommerce-payments/blob/master/packages/tpay/README.pl.md), gdy sandbox znów zacznie odpowiadać.
+> Wynik próby w sandboksie pojawi się w [tym pliku na GitHubie](https://github.com/s1awek/payload-ecommerce-payments/blob/master/packages/tpay/docs/README.pl.md), gdy sandbox znów zacznie odpowiadać.
 
 ## Wymagania
 
@@ -25,7 +25,7 @@ Napisany pod oficjalny kontrakt `PaymentAdapter` z wtyczki, więc wpina się dok
 
 Pakiet jest sprawdzany na Payloadzie i `@payloadcms/plugin-ecommerce` 3.96.0 i 3.97.0. Wtyczka przypina `payload` do dokładnej wersji we własnych zależnościach peer, więc obie idą razem; ten pakiet przyjmuje linię 3.x od 3.90.0 i nie deklaruje zgodności z 4.x.
 
-**Dlaczego 3.90.** W 3.90.0 wtyczka przejęła domykanie zamówienia: jej `confirm-order` podaje adapterowi funkcję `finalizeOrder` i odpowiada błędem HTTP 500, jeśli adapter nie wywoła jej dokładnie raz. Wersja 0.1.0 tego pakietu powstała wcześniej, więc na 3.90 i nowszych każdy powrót kupującego kończy się błędem, a stan magazynowy zostaje nietknięty. 0.2.0 trzyma się nowego kontraktu; co zmienia aktualizacja, opisuje [CHANGELOG](./CHANGELOG.md).
+**Dlaczego 3.90.** W 3.90.0 wtyczka przejęła domykanie zamówienia: jej `confirm-order` podaje adapterowi funkcję `finalizeOrder` i odpowiada błędem HTTP 500, jeśli adapter nie wywoła jej dokładnie raz. Wersja 0.1.0 tego pakietu powstała wcześniej, więc na 3.90 i nowszych każdy powrót kupującego kończy się błędem, a stan magazynowy zostaje nietknięty. 0.2.0 trzyma się nowego kontraktu; co zmienia aktualizacja, opisuje [CHANGELOG](../CHANGELOG.md).
 
 ## Instalacja
 
@@ -68,7 +68,7 @@ export default buildConfig({
 ```
 
 **Konfigurację `access` wtyczki zostaw w spokoju, dopóki nie wiesz, czego pilnuje każda funkcja.**
-Gospodarz deweloperski w [`dev/`](dev/README.md) ustawia `isDocumentOwner: () => true` i
+Gospodarz deweloperski w [`dev/`](../dev/README.md) ustawia `isDocumentOwner: () => true` i
 `publicAccess: () => true`, żeby skrypty mogły go obsłużyć bez logowania. Przeniesiona do sklepu
 taka konfiguracja pozwala dowolnemu zalogowanemu klientowi założyć zamówienie samym `POST /api/orders`,
 bez płacenia: wtyczka daje `orders` i `transactions` uprawnienie `create: isAdmin`, a `isAdmin` tego
@@ -161,7 +161,7 @@ Kroki 3 i 4 domykają zamówienie niezależnie od siebie, w dowolnej kolejności
 
 Jeśli kupujący wróci, zanim płatność przejdzie, `confirm-order` odpowie błędem HTTP 500 (wtyczka tak odpowiada na każdą odmowę). `POST /api/payments/tpay/status` z `transactionID` (a przy koszyku gościa z `secret`) powie kasie, na czym stoi płatność, niczego nie domykając: odpowiada `status`, a gdy jest już zamówienie, także `orderID`, wyłącznie z bazy.
 
-Zmierzone na żywych instancjach z wtyczką 3.96.0 i 3.97.0, SQLite w ustawieniach domyślnych i lokalną atrapą API Tpay: najpierw powiadomienie, najpierw kupujący, powiadomienie w trakcie, gdy `confirm-order` pytał Tpay, i najpierw odpytanie BLIK - każdy przebieg skończył się jednym zamówieniem i stanem zdjętym z 5 na 4 raz, a powtórzone `confirm-order` odpowiada `Order already confirmed`. Wersja 0.1.0 przeszła też przez prawdziwe powiadomienie z piaskownicy podpisane przez Tpay, w [`dev/`](dev/README.md).
+Zmierzone na żywych instancjach z wtyczką 3.96.0 i 3.97.0, SQLite w ustawieniach domyślnych i lokalną atrapą API Tpay: najpierw powiadomienie, najpierw kupujący, powiadomienie w trakcie, gdy `confirm-order` pytał Tpay, i najpierw odpytanie BLIK - każdy przebieg skończył się jednym zamówieniem i stanem zdjętym z 5 na 4 raz, a powtórzone `confirm-order` odpowiada `Order already confirmed`. Wersja 0.1.0 przeszła też przez prawdziwe powiadomienie z piaskownicy podpisane przez Tpay, w [`dev/`](../dev/README.md).
 
 ## BLIK na stronie sklepu (BLIK 0)
 
@@ -184,7 +184,7 @@ Trzy rzeczy są tu zmierzone na żywej piaskownicy, a nie założone, i każda z
 - **Odrzucony kod nie zmienia statusu transakcji.** Zostaje `pending`, a jedynym śladem odmowy jest `paymentErrorCode` przy ostatniej pozycji `payments.attempts`. Zmierzone kodem `000000`, który dał błąd `63` przy transakcji nadal opisanej jako `pending`. `/blik-status` czyta tę pozycję i odpowiada `rejected`, dzięki czemu kasa może poprosić o kolejny kod zamiast zostawiać kupującego przy kręcącym się kółku. Płatność zostaje otwarta, a następny kod idzie do tej samej transakcji, bez drugiego zamówienia i bez drugiej transakcji.
 - **Te punkty nie idą przez `confirm-order` wtyczki.** Tamten handler odpowiada na każdą odmowę, także na „jeszcze nie zapłacone", tym samym błędem HTTP 500, którego pętla nie odróżni od awarii. Gdy Tpay zgłasza płatność jako zakończoną, `/blik-status` domyka ją tym samym zapisem warunkowym, którego używa wtyczka, tak jak powiadomienie serwer-serwer: jedno zamówienie i stan zdjęty raz, niezależnie od tego, czy pierwsze dotrze odpytanie, powiadomienie czy `confirm-order`. Kasa nie zdejmuje stanu sama.
 
-Cała ścieżka przechodzi na prawdziwej instancji Payloada z wpiętą wtyczką w [`dev/`](dev/README.md), razem z odmową: dobry kod przestawia płatność na `paid` z jednym zamówieniem, kod odrzucony daje `rejected` i zostawia płatność otwartą, a kolejny kod wysłany do tej samej płatności domyka ją.
+Cała ścieżka przechodzi na prawdziwej instancji Payloada z wpiętą wtyczką w [`dev/`](../dev/README.md), razem z odmową: dobry kod przestawia płatność na `paid` z jednym zamówieniem, kod odrzucony daje `rejected` i zostawia płatność otwartą, a kolejny kod wysłany do tej samej płatności domyka ją.
 
 ## Czego adapter nie przyjmuje
 
@@ -257,7 +257,7 @@ Suita chodzi offline, na atrapach i danych testowych: konto Tpay nie jest do nie
 
 ### Sklep demo
 
-W [`dev/`](dev/README.md) stoi prawdziwa instancja Payloada z `@payloadcms/plugin-ecommerce` i tym adapterem, a obok sklep do przeklikania: katalog, koszyk i kasa z polem na sześciocyfrowy kod BLIK obok przycisku „zapłać na stronie Tpay". Panel z boku pokazuje, co każdy krok realnie zapisał w bazie. Na tym mierzono zachowania opisane w tym pliku i tędy najszybciej zobaczyć adapter w działaniu przed wpięciem go do własnego sklepu.
+W [`dev/`](../dev/README.md) stoi prawdziwa instancja Payloada z `@payloadcms/plugin-ecommerce` i tym adapterem, a obok sklep do przeklikania: katalog, koszyk i kasa z polem na sześciocyfrowy kod BLIK obok przycisku „zapłać na stronie Tpay". Panel z boku pokazuje, co każdy krok realnie zapisał w bazie. Na tym mierzono zachowania opisane w tym pliku i tędy najszybciej zobaczyć adapter w działaniu przed wpięciem go do własnego sklepu.
 
 ```bash
 npm install && npm run build          # host importuje zbudowane ../dist
@@ -280,4 +280,4 @@ Braki są wypisane wyżej w sekcji o ograniczeniach; zgłoszenia i pull requesty
 
 ## Licencja
 
-MIT - patrz [LICENSE](./LICENSE). Copyright (c) 2026 Wellmade.
+MIT - patrz [LICENSE](../LICENSE). Copyright (c) 2026 Wellmade.

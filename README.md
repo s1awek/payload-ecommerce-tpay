@@ -5,8 +5,8 @@ Payment adapters for [`@payloadcms/plugin-ecommerce`](https://www.npmjs.com/pack
 
 | Package | What it does | Docs |
 |---|---|---|
-| [`@wellmade-online/payload-ecommerce-tpay`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-tpay) | Tpay: BLIK, bank transfers and cards for Polish shops | [README](packages/tpay/README.md), [po polsku](packages/tpay/README.pl.md) |
-| [`@wellmade-online/payload-ecommerce-mollie`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-mollie) | Mollie: cards, BLIK, Przelewy24, iDEAL, Bancontact, PayPal, bank transfer and more on Mollie's hosted checkout ([list](packages/mollie/README.md#payment-methods)) | [README](packages/mollie/README.md), [po polsku](packages/mollie/README.pl.md) |
+| [`@wellmade-online/payload-ecommerce-tpay`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-tpay) | Tpay: BLIK, bank transfers and cards for Polish shops | [README](packages/tpay/README.md), [po polsku](packages/tpay/docs/README.pl.md) |
+| [`@wellmade-online/payload-ecommerce-mollie`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-mollie) | Mollie: cards, BLIK, Przelewy24, iDEAL, Bancontact, PayPal, bank transfer and more on Mollie's hosted checkout ([list](packages/mollie/README.md#payment-methods)) | [README](packages/mollie/README.md), [po polsku](packages/mollie/docs/README.pl.md) |
 | [`@wellmade-online/payload-ecommerce-core`](https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-core) | Shared core the adapters depend on; installed with them | [README](packages/core/README.md) |
 
 **Tpay, 23 December 2026:** version 0.1.0 does not work with plugin 3.90 and later (a buyer who has paid gets an

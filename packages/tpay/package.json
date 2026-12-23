@@ -1,6 +1,6 @@
 {
   "name": "@wellmade-online/payload-ecommerce-tpay",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Tpay payment adapter for @payloadcms/plugin-ecommerce: BLIK, bank transfers and cards for Polish shops built on Payload CMS 3.",
   "keywords": [
     "payload",
@@ -43,7 +43,7 @@
   "files": [
     "dist",
     "README.md",
-    "README.pl.md",
+    "docs",
     "CHANGELOG.md",
     "LICENSE"
   ],

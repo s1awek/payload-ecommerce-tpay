@@ -8,11 +8,11 @@ Tpay payment adapter for [`@payloadcms/plugin-ecommerce`](https://payloadcms.com
 
 Written for the plugin's official `PaymentAdapter` contract, so it plugs in exactly where the built-in Stripe adapter would.
 
-*Dokumentacja po polsku: [README.pl.md](./README.pl.md).*
+*Dokumentacja po polsku: [docs/README.pl.md](./docs/README.pl.md).*
 
 > **Read this first (23 December 2026)**
 >
-> - **Version 0.1.0 does not work with plugin 3.90 and later.** The plugin changed how an order is closed, so a buyer who has paid gets an error (HTTP 500) and no stock is taken. On 3.90 and later use 0.2.0.
+> - **Version 0.1.0 does not work with plugin 3.90 and later.** The plugin changed how an order is closed, so a buyer who has paid gets an error (HTTP 500) and no stock is taken. On 3.90 and later use 0.2.0 or newer.
 > - **Version 0.2.0 fixes that, but no payment in the Tpay sandbox has confirmed it yet.** Since 18 December 2026 the sandbox has refused the requests of this project (HTTP 403), which has been reported to Tpay. 0.2.0 has been checked on plugin 3.96.0 and 3.97.0 against a local fake of the Tpay API. Make a test payment on your own account before you take real orders.
 >
 > The result of the sandbox run will be added to [this file on GitHub](https://github.com/s1awek/payload-ecommerce-payments/blob/master/packages/tpay/README.md) once the sandbox answers again.

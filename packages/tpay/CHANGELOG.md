@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-23
+
+### Fixed
+
+- The npm page of the package shows the English README. npm had picked the Polish one, which is
+  now in `docs/README.pl.md`. No code changes.
+
 ## [0.2.0] - 2026-12-23
 
 Requires `payload` and `@payloadcms/plugin-ecommerce` **3.90.0 or later**. A shop on 3.83 to
@@ -135,6 +142,7 @@ First public release.
   checkout never reaches the plugin's decrement at all. Both cases are the shop's
   to reconcile; see "Known limitations" in the README.
 
-[Unreleased]: https://github.com/s1awek/payload-ecommerce-payments/compare/tpay-v0.2.0...HEAD
+[Unreleased]: https://github.com/s1awek/payload-ecommerce-payments/compare/tpay-v0.2.1...HEAD
+[0.2.1]: https://github.com/s1awek/payload-ecommerce-payments/compare/tpay-v0.2.0...tpay-v0.2.1
 [0.2.0]: https://github.com/s1awek/payload-ecommerce-payments/releases/tag/tpay-v0.2.0
 [0.1.0]: https://www.npmjs.com/package/@wellmade-online/payload-ecommerce-tpay/v/0.1.0
