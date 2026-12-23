@@ -187,7 +187,6 @@ webhook over a tunnel. Scenarios in [`e2e-run.mjs`](../packages/mollie/dev/e2e-r
 | Bank transfer | as they came | 200 `Order confirmed successfully` | 200 | `succeeded` | 1 | 5, 4 |
 | Bank transfer, left open first, paid later | as they came | 200 `Order confirmed successfully` | 200 | `pending`, no order and stock 5 while open, then `succeeded` | 1 | 5, 4 |
 
-
 A second round the same day, for the methods below, with no public tunnel to be had: the payments were made on Mollie's
 test page and read from Mollie's API as before, but the webhook call was posted to the host by the script, after the
 buyer's return.
@@ -209,10 +208,27 @@ buyer's return.
   Przelewy24 in our case). Switching on the first one replaced that set, and switching the three off again (HTTP 204, twice)
   did not bring it back: the test key kept listing them.
 
+## Refunds and chargebacks, 22 and 23.12.2026
+
+Payload's own ecommerce template (3.97.0, SQLite), paid test payments of 25.00 EUR. The refunds were created through
+Mollie's API or on its test screen (`_links.changePaymentState` of a paid test payment). The webhook call was posted to the shop
+by hand; what the shop then read came from Mollie's API.
+
+| What happened at Mollie | Payment read by the shop | Transaction | Order |
+|---|---|---|---|
+| Full refund, just created (card) | `amountRefunded` 0.00, the refund `pending` | stays `succeeded` | `processing` |
+| Full refund, completed by the next morning (card, Bancontact, bank transfer) | `amountRefunded` 25.00 | `refunded` | `processing` |
+| Refund in two parts, 10.00 and 15.00, both completed (iDEAL) | `amountRefunded` 25.00 | `refunded` | `processing` |
+| Chargeback (card) | `amountChargedBack` 25.00 at once | `refunded` | `processing` |
+
+A completed refund of only a part of the payment was not measured; unit tests cover it.
+
+A buyer who chose "expired" for Multibanco on a payment without a fixed method was taken back to Mollie's list of methods,
+the payment stayed open, and paying it by Bancontact three minutes later gave one order, with stock taken once.
+
 ## Not covered by the first run
 
-- Refunds and chargebacks: covered by unit tests only; Mollie's test mode would need a refund
-  created in the dashboard or through the API.
+- Refunds and chargebacks: measured later, see the section above.
 - A live key, live mode payments, and the test-key-versus-live-payment check: unit tests only.
 - SQLite with `transactionOptions` set, and other databases.
 - Expiry of abandoned BLIK and Przelewy24 payments (see above).
